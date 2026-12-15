@@ -1,0 +1,6 @@
+# Control de (c): el módulo NO cierra al expirar. Muestra que el router por sí solo sigue entregando
+# eventos con un token vencido (la validación es solo en connection_init).
+modules:
+  svtenant:
+    cerrar_al_expirar: false
+    timeout_global: 5s

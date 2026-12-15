@@ -1,0 +1,6 @@
+# Variante (g): errores del subgrafo en pass-through, solo con message y extensions.code.
+subgraph_error_propagation:
+  mode: pass-through
+  omit_extensions: false
+  allowed_extension_fields: [code]
+  allowed_fields: []

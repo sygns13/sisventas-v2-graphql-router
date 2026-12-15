@@ -1,0 +1,1 @@
+{"version": 1, "body": "query Catalogo_Listado { productos(tamano: 5) { total items { id nombre existencias } } }"}

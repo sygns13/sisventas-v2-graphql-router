@@ -8,11 +8,13 @@ Router GraphQL federado de solo lectura (Cosmo Router, modo archivo, sin control
 
 ## Comandos
 
-Por definir en T3. Spike T1: ver `spike/README.md`.
+Por definir en T3. Spike T1 (requiere `task up:identidad` + semilla en `../plataforma`):
+- `powershell -ExecutionPolicy Bypass -File spike\scripts\verificar.ps1 [-SinConstruir] [-Mantener]` — (a)–(g) en 6 fases; evidencia en `spike/evidencia/`.
+- Compose del spike: siempre `docker compose -p sv-graphql-spike -f spike/compose.spike.yaml --env-file ../plataforma/versions.env`. **Nunca** `--env-file ../plataforma/.env` (trae `COMPOSE_PROJECT_NAME=sisventas-v2` y pisa servicios de plataforma).
 
 ## Arquitectura
 
-- `spike/` (T1): subgrafos de juguete (Go/gqlgen, Rust/async-graphql), compose efímero (router + subgrafos + NATS) y scripts de verificación. Queda como referencia.
+- `spike/` (T1): router propio (Cosmo 0.386.0 + módulo `svtenant`), subgrafos de juguete (Go/gqlgen, Rust/async-graphql), compose efímero (router + subgrafos + `nats-spike` + emisor de tokens de prueba) y verificador Go. Queda como referencia. Ver `spike/README.md`.
 - `docs/cosmo.md`: resultados del spike (capacidades verificadas, versión fijada, claves de configuración).
 
 ## Reglas de oro

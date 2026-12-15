@@ -1,0 +1,42 @@
+﻿== wgc router compose (grafo actual)
+Router execution config successfully written to "/spike/grafo/supergrafo.json".
+== variante compatible (campo nuevo opcional)
+Router execution config successfully written to "/spike/tmp/composicion/compatible/supergrafo.json".
+== variante incompatible (se elimina Producto.nombre)
+Router execution config successfully written to "/spike/tmp/composicion/incompatible/supergrafo.json".
+== composición inválida (dos subgrafos dueños de Producto.nombre con tipos distintos) → debe fallar
+OK: composición inválida rechazada:
+We found composition errors, while composing.
+Please check the errors below:
+│ ERROR_MESSAGE                                                                                                          │
+== graphql-inspector diff base → compatible (debe pasar)
+[log] 
+Detected the following changes (2) between schemas:
+
+[log] ✔  Object field Categoria.sku was added
+[log] ✔  Object field Producto.sku was added
+[success] No breaking changes detected
+== graphql-inspector diff base → incompatible (debe fallar)
+[log] 
+Detected the following changes (2) between schemas:
+
+[log] ✖  Object field Categoria.nombre was removed
+[log] ✖  Object field Producto.nombre was removed
+[error] Detected 2 breaking changes
+OK: cambio incompatible detectado
+== eliminar un campo ya @deprecated (H-GQL-01): pasa con la regla suppressRemovalOfDeprecatedField
+Router execution config successfully written to "/spike/tmp/composicion/deprecada/supergrafo.json".
+[log] 
+Detected the following changes (2) between schemas:
+
+[log] ⚠  Object field Categoria.nombre (deprecated) was removed
+[log] ⚠  Object field Producto.nombre (deprecated) was removed
+[success] No breaking changes detected
+== sin la regla, la misma eliminación falla
+[log] 
+Detected the following changes (2) between schemas:
+
+[log] ✖  Object field Categoria.nombre (deprecated) was removed
+[log] ✖  Object field Producto.nombre (deprecated) was removed
+[error] Detected 2 breaking changes
+COMPOSICION_OK

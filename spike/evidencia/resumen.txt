@@ -1,0 +1,7 @@
+﻿b                    OK
+base                 OK
+prod                 OK
+global               OK
+passthrough          OK
+sinexpiracion        OK
+a-sin-red-externa    OK
