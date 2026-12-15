@@ -1,0 +1,14 @@
+# Entrada de `wgc router compose` (composición offline, sin control plane).
+version: 1
+subgraphs:
+  - name: productos
+    routing_url: http://productos:8080/graphql
+    schema:
+      file: ./productos.graphql
+  - name: existencias
+    routing_url: http://existencias:8080/graphql
+    schema:
+      file: ./existencias.graphql
+  - name: eventos
+    schema:
+      file: ./eventos.graphql

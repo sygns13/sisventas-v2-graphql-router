@@ -1,0 +1,129 @@
+﻿ Container sv-graphql-spike-verificador-run-162c43a66169 Creating 
+ Container sv-graphql-spike-verificador-run-162c43a66169 Created 
+=== RUN   TestA_ModoArchivo
+    router_test.go:34: supergrafo local servido; consulta federada (productos Go + existencias Rust): {"data":{"productos":{"total":50,"items":[{"id":"p1","nombre":"Producto 01","existencias":10},{"id":"p2","nombre":"Producto 02","existencias":20}]}}}
+--- PASS: TestA_ModoArchivo (0.01s)
+=== RUN   TestC_JWT_HTTP
+=== RUN   TestC_JWT_HTTP/sin_token
+    router_test.go:61: 401 {"errors":[{"message":"unauthorized"}]}
+=== RUN   TestC_JWT_HTTP/token_basura
+    router_test.go:61: 401 {"errors":[{"message":"unauthorized"}]}
+=== RUN   TestC_JWT_HTTP/firmado_con_clave_fuera_del_JWKS
+    router_test.go:61: 401 {"errors":[{"message":"unauthorized"}]}
+=== RUN   TestC_JWT_HTTP/otra_audiencia
+    router_test.go:61: 401 {"errors":[{"message":"unauthorized"}]}
+=== RUN   TestC_JWT_HTTP/expirado
+    router_test.go:61: 401 {"errors":[{"message":"unauthorized"}]}
+=== RUN   TestC_JWT_HTTP/emisor_de_prueba_válido
+    router_test.go:61: 200 {"data":{"yo":{"tenantId":"01938f00-0000-7000-8000-00000000e00a","sub":""}}}
+=== RUN   TestC_JWT_HTTP/Keycloak_A
+    router_test.go:61: 200 {"data":{"yo":{"tenantId":"01938f00-0000-7000-8000-00000000e00a","sub":"01a96cf5-c386-4887-aba7-b5f7ddd2d6a0"}}}
+--- PASS: TestC_JWT_HTTP (0.02s)
+    --- PASS: TestC_JWT_HTTP/sin_token (0.00s)
+    --- PASS: TestC_JWT_HTTP/token_basura (0.00s)
+    --- PASS: TestC_JWT_HTTP/firmado_con_clave_fuera_del_JWKS (0.00s)
+    --- PASS: TestC_JWT_HTTP/otra_audiencia (0.00s)
+    --- PASS: TestC_JWT_HTTP/expirado (0.00s)
+    --- PASS: TestC_JWT_HTTP/emisor_de_prueba_válido (0.00s)
+    --- PASS: TestC_JWT_HTTP/Keycloak_A (0.00s)
+=== RUN   TestC_WS_ConnectionInit
+=== RUN   TestC_WS_ConnectionInit/token_basura
+    router_test.go:95: tras connection_ack: mensajes [error [{"message":"unauthorized"}]]; cierre failed to read JSON message: failed to get reader: received close frame: status = StatusNormalClosure and reason = "Normal closure" (status 1000)
+=== RUN   TestC_WS_ConnectionInit/expirado
+    router_test.go:95: tras connection_ack: mensajes [error [{"message":"unauthorized"}]]; cierre failed to read JSON message: failed to get reader: received close frame: status = StatusNormalClosure and reason = "Normal closure" (status 1000)
+=== RUN   TestC_WS_ConnectionInit/sin_token
+    router_test.go:95: tras connection_ack: mensajes [error [{"message":"unauthorized"}]]; cierre failed to read JSON message: failed to get reader: received close frame: status = StatusNormalClosure and reason = "Normal closure" (status 1000)
+--- PASS: TestC_WS_ConnectionInit (0.01s)
+    --- PASS: TestC_WS_ConnectionInit/token_basura (0.00s)
+    --- PASS: TestC_WS_ConnectionInit/expirado (0.00s)
+    --- PASS: TestC_WS_ConnectionInit/sin_token (0.00s)
+=== RUN   TestD_EDFS_AislamientoTenant
+    router_test.go:196: A recibió: {"data":{"ventaResultado":{"id":"v1","estado":"CONFIRMADA","tenantVisto":"01938f00-0000-7000-8000-00000000e00a"}}}
+    router_test.go:219: B recibió solo el suyo: {"data":{"ventaResultado":{"id":"v1","estado":"CONFIRMADA","tenantVisto":"01938f00-0000-7000-8000-00000000e00b"}}}
+--- PASS: TestD_EDFS_AislamientoTenant (2.92s)
+=== RUN   TestD_SuscripcionRechazada
+=== RUN   TestD_SuscripcionRechazada/token_sin_tenant_(platform-admin)
+    router_test.go:244: next: {"errors":[{"message":"failed to prepare subscription trigger"}]}
+=== RUN   TestD_SuscripcionRechazada/comodín_*_en_el_argumento
+    router_test.go:244: next: {"errors":[{"message":"failed to prepare subscription trigger"}]}
+=== RUN   TestD_SuscripcionRechazada/comodín_>_en_el_argumento
+    router_test.go:244: next: {"errors":[{"message":"failed to prepare subscription trigger"}]}
+--- PASS: TestD_SuscripcionRechazada (0.01s)
+    --- PASS: TestD_SuscripcionRechazada/token_sin_tenant_(platform-admin) (0.00s)
+    --- PASS: TestD_SuscripcionRechazada/comodín_*_en_el_argumento (0.00s)
+    --- PASS: TestD_SuscripcionRechazada/comodín_>_en_el_argumento (0.00s)
+=== RUN   TestD_Carga_NF3_NF4
+    router_test.go:349: GQL-NF3: 1000 eventos, 200 suscriptores (2 tenants × 100), 0 cruzados. GQL-NF4: p50 920.692µs, p95 1.238473ms, máx 1.535208ms
+--- PASS: TestD_Carga_NF3_NF4 (5.60s)
+=== RUN   TestC_WS_ExpiracionYRenovacion
+    router_test.go:386: tras expirar: tipo="" err=failed to read JSON message: failed to get reader: context deadline exceeded payload=
+--- PASS: TestC_WS_ExpiracionYRenovacion (9.42s)
+=== RUN   TestC_WS_SinModuloSigueEntregando
+    router_test.go:408: solo en FASE=sinexpiracion (actual base)
+--- SKIP: TestC_WS_SinModuloSigueEntregando (0.00s)
+=== RUN   TestE_Persistidas_Base
+    router_test.go:451: hash desconocido: 200 {"errors":[{"message":"PersistedQueryNotFound","extensions":{"code":"PERSISTED_QUERY_NOT_FOUND"}}]}
+--- PASS: TestE_Persistidas_Base (0.03s)
+=== RUN   TestE_Persistidas_Prod
+    router_test.go:459: solo en FASE=prod (actual base)
+--- SKIP: TestE_Persistidas_Prod (0.00s)
+=== RUN   TestF_Limites
+=== RUN   TestF_Limites/profundidad_10
+    router_test.go:532: 200 costo estimado=9 {"data":{"producto":{"categoria":{"padre":{"padre":{"padre":{"padre":{"padre":{"padre":{"padre":{"id":"c0"}}}}}}}}}}}
+=== RUN   TestF_Limites/profundidad_11
+    router_test.go:532: 400 costo estimado= {"errors":[{"message":"The query depth 11 exceeds the max query depth allowed (10)"}]}
+=== RUN   TestF_Limites/30_alias_raíz
+    router_test.go:532: 200 costo estimado=30 {"data":{"a0":{"sub":"01a96cf5-c386-4887-aba7-b5f7ddd2d6a0"},"a1":{"sub":"01a96cf5-c386-4887-aba7-b5f7ddd2d6a0"},"a2":{"sub":"01a96cf5-c386-4887-aba7-b5f7ddd2d6a0"},"a3":{"sub":"01a96cf5-c386-4887-aba7-b5f7ddd2d6a0"},"a4":{"sub":"01a96cf5-c386-4887-aba7-b5f7ddd2d6a0"},"a5":{"sub":"01a96cf5-c386-4887-aba7-b5f7ddd2d6a0"},"a6":{"sub":"01a96cf5-c386-4887-aba7-b5f7ddd2d6a0"},"a7":{"sub":"01a96cf5-c386-…
+=== RUN   TestF_Limites/31_alias_raíz
+    router_test.go:532: 400 costo estimado= {"errors":[{"message":"The number of root field aliases 31 exceeds the root field aliases limit allowed (30)"}]}
+=== RUN   TestF_Limites/costo_bajo
+    router_test.go:532: 200 costo estimado=21 {"data":{"productos":{"items":[{"id":"p1","nombre":"Producto 01"},{"id":"p2","nombre":"Producto 02"},{"id":"p3","nombre":"Producto 03"},{"id":"p4","nombre":"Producto 04"},{"id":"p5","nombre":"Producto 05"}]}}}
+=== RUN   TestF_Limites/costo_alto
+    router_test.go:532: 400 costo estimado=810 {"errors":[{"message":"The estimated query cost 810 exceeds the maximum allowed limit 500"}]}
+=== RUN   TestF_Limites/cuerpo_>_1MB
+    router_test.go:541: 413 {"errors":[{"message":"request body too large, max size is 1000000 bytes"}]}
+=== RUN   TestF_Limites/cuerpo_de_100KB_(pasa:_el_router_no_baja_de_1MB;_64KB_se_aplica_en_Traefik)
+--- PASS: TestF_Limites (0.03s)
+    --- PASS: TestF_Limites/profundidad_10 (0.00s)
+    --- PASS: TestF_Limites/profundidad_11 (0.00s)
+    --- PASS: TestF_Limites/30_alias_raíz (0.00s)
+    --- PASS: TestF_Limites/31_alias_raíz (0.00s)
+    --- PASS: TestF_Limites/costo_bajo (0.00s)
+    --- PASS: TestF_Limites/costo_alto (0.00s)
+    --- PASS: TestF_Limites/cuerpo_>_1MB (0.00s)
+    --- PASS: TestF_Limites/cuerpo_de_100KB_(pasa:_el_router_no_baja_de_1MB;_64KB_se_aplica_en_Traefik) (0.00s)
+=== RUN   TestG_EnmascaradoErrores
+    router_test.go:571: 200 {"errors":[{"message":"Failed to fetch from Subgraph 'productos'."}],"data":{"fallaInterna":null}}
+    router_test.go:580: extensions.code en wrapped+omit_extensions: []
+--- PASS: TestG_EnmascaradoErrores (0.00s)
+=== RUN   TestG_PassThrough
+    router_test.go:585: solo en FASE=passthrough (actual base)
+--- SKIP: TestG_PassThrough (0.00s)
+=== RUN   TestG_TimeoutSubgrafoYDatosParciales
+    router_test.go:608: 200 en 2.002798012s: {"errors":[{"message":"Failed to fetch from Subgraph 'productos'."}],"data":{"lento":null,"almacenes":["principal"]}}
+--- PASS: TestG_TimeoutSubgrafoYDatosParciales (2.01s)
+=== RUN   TestG_BatchingEntidades
+    router_test.go:637: existencias: 1 petición(es) _entities, lotes DataLoader [20]
+--- PASS: TestG_BatchingEntidades (0.01s)
+=== RUN   TestIntrospeccion_Base
+--- PASS: TestIntrospeccion_Base (0.00s)
+=== RUN   TestGlobal_Deadline
+    router_test.go:655: solo en FASE=global (actual base)
+--- SKIP: TestGlobal_Deadline (0.00s)
+PASS
+
+--- logs del router (WARN/ERROR) ---
+router-1  | {"level":"warn","time":1797355854837,"msg":"The playground_enabled option is deprecated. Use the /playground/enabled option in the config instead.","hostname":"806a69bd5734","pid":1,"service":"@wundergraph/router","service_version":"dev"}
+router-1  | {"level":"warn","time":1797355854837,"msg":"No graph token provided. The following Cosmo Cloud features are disabled. Not recommended for Production.","hostname":"806a69bd5734","pid":1,"service":"@wundergraph/router","service_version":"dev","features":["Schema Usage Tracking","Persistent operations","Advanced Request Tracing"]}
+router-1  | {"level":"error","time":1797355856171,"msg":"/graphql","hostname":"806a69bd5734","pid":1,"log_type":"request","method":"POST","path":"/graphql","query":"","ip":"[REDACTED]","user_agent":"Go-http-client/1.1","config_version":"00000000-0000-0000-0000-000000000000","latency":0.000191397,"status":401,"request_id":"806a69bd5734/5AXQPVVUkO-000004"}
+router-1  | {"level":"error","time":1797355856172,"msg":"/graphql","hostname":"806a69bd5734","pid":1,"log_type":"request","method":"POST","path":"/graphql","query":"","ip":"[REDACTED]","user_agent":"Go-http-client/1.1","config_version":"00000000-0000-0000-0000-000000000000","latency":0.00013862,"status":401,"request_id":"806a69bd5734/5AXQPVVUkO-000005"}
+router-1  | {"level":"error","time":1797355856172,"msg":"/graphql","hostname":"806a69bd5734","pid":1,"log_type":"request","method":"POST","path":"/graphql","query":"","ip":"[REDACTED]","user_agent":"Go-http-client/1.1","config_version":"00000000-0000-0000-0000-000000000000","latency":0.000150785,"status":401,"request_id":"806a69bd5734/5AXQPVVUkO-000006"}
+router-1  | {"level":"error","time":1797355856173,"msg":"/graphql","hostname":"806a69bd5734","pid":1,"log_type":"request","method":"POST","path":"/graphql","query":"","ip":"[REDACTED]","user_agent":"Go-http-client/1.1","config_version":"00000000-0000-0000-0000-000000000000","latency":0.000097323,"status":401,"request_id":"806a69bd5734/5AXQPVVUkO-000007"}
+router-1  | {"level":"error","time":1797355856173,"msg":"/graphql","hostname":"806a69bd5734","pid":1,"log_type":"request","method":"POST","path":"/graphql","query":"","ip":"[REDACTED]","user_agent":"Go-http-client/1.1","config_version":"00000000-0000-0000-0000-000000000000","latency":0.000136548,"status":401,"request_id":"806a69bd5734/5AXQPVVUkO-000008"}
+router-1  | {"level":"error","time":1797355874162,"msg":"/graphql","hostname":"806a69bd5734","pid":1,"log_type":"request","method":"POST","path":"/graphql","query":"","ip":"[REDACTED]","user_agent":"Go-http-client/1.1","config_version":"00000000-0000-0000-0000-000000000000","latency":0.000931042,"status":200,"request_id":"806a69bd5734/5AXQPVVUkO-000045"}
+router-1  | {"level":"error","time":1797355874171,"msg":"/graphql","hostname":"806a69bd5734","pid":1,"log_type":"request","method":"POST","path":"/graphql","query":"","ip":"[REDACTED]","user_agent":"Go-http-client/1.1","config_version":"00000000-0000-0000-0000-000000000000","latency":0.000562896,"status":400,"request_id":"806a69bd5734/5AXQPVVUkO-000048"}
+router-1  | {"level":"error","time":1797355874176,"msg":"/graphql","hostname":"806a69bd5734","pid":1,"log_type":"request","method":"POST","path":"/graphql","query":"","ip":"[REDACTED]","user_agent":"Go-http-client/1.1","config_version":"00000000-0000-0000-0000-000000000000","latency":0.000534329,"status":400,"request_id":"806a69bd5734/5AXQPVVUkO-000050"}
+router-1  | {"level":"error","time":1797355874182,"msg":"/graphql","hostname":"806a69bd5734","pid":1,"log_type":"request","method":"POST","path":"/graphql","query":"","ip":"[REDACTED]","user_agent":"Go-http-client/1.1","config_version":"00000000-0000-0000-0000-000000000000","latency":0.00163672,"status":400,"request_id":"806a69bd5734/5AXQPVVUkO-000052"}
+router-1  | {"level":"error","time":1797355874186,"msg":"/graphql","hostname":"806a69bd5734","pid":1,"log_type":"request","method":"POST","path":"/graphql","query":"","ip":"[REDACTED]","user_agent":"Go-http-client/1.1","config_version":"00000000-0000-0000-0000-000000000000","latency":0.002254025,"status":413,"request_id":"806a69bd5734/5AXQPVVUkO-000053"}
+router-1  | {"level":"error","time":1797355874194,"msg":"/graphql","hostname":"806a69bd5734","pid":1,"log_type":"request","method":"POST","path":"/graphql","query":"","ip":"[REDACTED]","user_agent":"Go-http-client/1.1","config_version":"00000000-0000-0000-0000-000000000000","latency":0.001591996,"status":200,"request_id":"806a69bd5734/5AXQPVVUkO-000055"}
+router-1  | {"level":"error","time":1797355876201,"msg":"/graphql","hostname":"806a69bd5734","pid":1,"log_type":"request","method":"POST","path":"/graphql","query":"","ip":"[REDACTED]","user_agent":"Go-http-client/1.1","config_version":"00000000-0000-0000-0000-000000000000","latency":2.00220189,"status":200,"request_id":"806a69bd5734/5AXQPVVUkO-000056"}

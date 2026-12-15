@@ -1,0 +1,109 @@
+# Spike 13 T1: compose EFÍMERO (proyecto sv-graphql-spike). No toca la infra de plataforma salvo:
+# - el router se une a sv-internal (solo para el JWKS de Keycloak: http://keycloak:8080);
+# - el job `tokens` (k6) usa sv-edge/sv-internal como kc-pruebas de identidad.
+# Uso: scripts/verificar.ps1. SIEMPRE con `-p sv-graphql-spike` y SIN `--env-file ../../plataforma/.env`:
+# ese .env define COMPOSE_PROJECT_NAME=sisventas-v2 y metería estos servicios en el proyecto de plataforma.
+# Los nombres de servicio no coinciden con los de plataforma (nats-spike) para no chocar en sv-internal.
+name: sv-graphql-spike
+
+x-endurecido: &endurecido
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: "no"
+
+networks:
+  spike:
+    internal: true # sin salida a Internet: el router arranca y sirve sin red externa (GQL-NF5)
+  sv-internal:
+    external: true
+  sv-edge:
+    external: true
+
+services:
+  nats-spike:
+    <<: *endurecido
+    image: ${SV_IMG_NATS:?falta versions.env}
+    command: ["-js=false", "-m", "8222"]
+    networks: [spike]
+
+  productos:
+    <<: *endurecido
+    build:
+      context: ./subgrafos/productos-go
+      args: { SV_IMG_GO: "${SV_IMG_GO}", SV_IMG_DISTROLESS: "${SV_IMG_DISTROLESS}" }
+    image: sv-graphql-spike/productos:dev
+    networks: [spike]
+
+  existencias:
+    <<: *endurecido
+    build:
+      context: ./subgrafos/existencias-rs
+      args: { SV_IMG_DISTROLESS: "${SV_IMG_DISTROLESS}" }
+    image: sv-graphql-spike/existencias:dev
+    networks: [spike]
+
+  emisor:
+    <<: *endurecido
+    build:
+      context: ./verificador
+      target: emisor
+      args: { SV_IMG_GO_TEST: "${SV_IMG_GO_TEST}", SV_IMG_DISTROLESS: "${SV_IMG_DISTROLESS}" }
+    image: sv-graphql-spike/emisor:dev
+    networks: [spike]
+
+  router:
+    <<: *endurecido
+    build:
+      context: ./router
+      args: { SV_IMG_GO: "${SV_IMG_GO}", SV_IMG_DISTROLESS: "${SV_IMG_DISTROLESS}" }
+    image: sv-graphql-spike/router:dev
+    depends_on: [nats-spike, productos, existencias, emisor]
+    environment:
+      CONFIG_PATH: ${SV_SPIKE_CONFIG:-/config/config.yaml}
+      SV_KC_ISSUER: https://auth.${SV_DOMINIO:-sisventas.localhost}/realms/sisventas
+      SV_GQL_COSTO_MAX: ${SV_GQL_COSTO_MAX:-500}
+    volumes:
+      - ./config:/config:ro
+      - ./grafo:/grafo:ro
+      - ./ops:/ops:ro
+    networks: [spike, sv-internal]
+
+  verificador:
+    build:
+      context: ./verificador
+      target: verificador
+      args: { SV_IMG_GO_TEST: "${SV_IMG_GO_TEST}", SV_IMG_DISTROLESS: "${SV_IMG_DISTROLESS}" }
+    image: sv-graphql-spike/verificador:dev
+    profiles: [pruebas]
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      FASE: ${FASE:-base}
+      NATS_URL: nats://nats-spike:4222
+    volumes:
+      - ./tmp:/salida:ro
+    networks: [spike]
+
+  # Tokens reales de Keycloak (login PKCE como el navegador) → ./tmp/tokens.json (fuera de git)
+  tokens:
+    image: ${SV_IMG_K6:?falta versions.env}
+    profiles: [pruebas]
+    restart: "no"
+    environment:
+      # verificar.ps1 las lee de plataforma/.env al entorno del proceso (nunca a archivos ni a la salida)
+      SV_IDP_ADMIN_USER: ${SV_IDP_ADMIN_USER:?falta (verificar.ps1 la toma de plataforma/.env)}
+      SV_IDP_ADMIN_PASSWORD: ${SV_IDP_ADMIN_PASSWORD:?falta (verificar.ps1 la toma de plataforma/.env)}
+      SV_DOMINIO: ${SV_DOMINIO:-sisventas.localhost}
+      K6_NO_USAGE_REPORT: "true"
+      SSL_CERT_FILE: /ca/rootCA.pem
+    volumes:
+      - ../../identidad/pruebas:/pruebas:ro
+      - ./pruebas:/spike:ro
+      - ./tmp:/salida
+      - ${SV_CAROOT:?ruta de mkcert -CAROOT}/rootCA.pem:/ca/rootCA.pem:ro
+    extra_hosts:
+      - "auth.${SV_DOMINIO:-sisventas.localhost}:host-gateway"
+      - "app.${SV_DOMINIO:-sisventas.localhost}:host-gateway"
+    networks: [sv-edge, sv-internal]
+    command: ["run", "--quiet", "/spike/tokens.js"]

@@ -1,0 +1,9 @@
+# Override "producción" (se fusiona con config.yaml: CONFIG_PATH=config.yaml,prod.yaml).
+security:
+  block_non_persisted_operations:
+    enabled: true
+introspection:
+  enabled: false
+# Códigos 4xx de GraphQL over HTTP (por defecto 'legacy' responde 200 con errors[] a una operación bloqueada)
+graphql_over_http:
+  status_codes: September2026

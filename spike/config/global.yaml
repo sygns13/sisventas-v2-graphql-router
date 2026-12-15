@@ -1,0 +1,8 @@
+# Override para probar el deadline global del módulo: subgrafo con 10 s y global de 1 s.
+traffic_shaping:
+  all:
+    request_timeout: 10s
+modules:
+  svtenant:
+    cerrar_al_expirar: true
+    timeout_global: 1s

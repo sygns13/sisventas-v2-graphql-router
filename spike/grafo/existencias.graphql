@@ -1,0 +1,33 @@
+type Producto @key(fields: "id") {
+	id: ID!
+	existencias: Int!
+}
+
+type Query {
+	"""
+	Campo raíz mínimo del subgrafo.
+	"""
+	almacenes: [String!]!
+}
+
+type VentaResultado @key(fields: "id") {
+	id: ID!
+	estado: String!
+	"""
+	tenant del token con el que el router pidió la entidad (evidencia: el subgrafo puede autorizar).
+	"""
+	tenantVisto: String
+}
+
+"""
+Directs the executor to include this field or fragment only when the `if` argument is true.
+"""
+directive @include(if: Boolean!) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
+"""
+Directs the executor to skip this field or fragment when the `if` argument is true.
+"""
+directive @skip(if: Boolean!) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
+extend schema @link(
+	url: "https://specs.apollo.dev/federation/v2.5",
+	import: ["@key", "@tag", "@shareable", "@inaccessible", "@override", "@external", "@provides", "@requires", "@composeDirective", "@interfaceObject", "@requiresScopes"]
+)

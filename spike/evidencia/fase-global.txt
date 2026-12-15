@@ -1,0 +1,59 @@
+﻿ Container sv-graphql-spike-verificador-run-0af7b2006eca Creating 
+ Container sv-graphql-spike-verificador-run-0af7b2006eca Created 
+=== RUN   TestA_ModoArchivo
+    router_test.go:24: solo en FASE=base (actual global)
+--- SKIP: TestA_ModoArchivo (0.00s)
+=== RUN   TestC_JWT_HTTP
+    router_test.go:40: solo en FASE=base (actual global)
+--- SKIP: TestC_JWT_HTTP (0.00s)
+=== RUN   TestC_WS_ConnectionInit
+    router_test.go:75: solo en FASE=base (actual global)
+--- SKIP: TestC_WS_ConnectionInit (0.00s)
+=== RUN   TestD_EDFS_AislamientoTenant
+    router_test.go:151: solo en FASE=base (actual global)
+--- SKIP: TestD_EDFS_AislamientoTenant (0.00s)
+=== RUN   TestD_SuscripcionRechazada
+    router_test.go:223: solo en FASE=base (actual global)
+--- SKIP: TestD_SuscripcionRechazada (0.00s)
+=== RUN   TestD_Carga_NF3_NF4
+    router_test.go:253: solo en FASE=base (actual global)
+--- SKIP: TestD_Carga_NF3_NF4 (0.00s)
+=== RUN   TestC_WS_ExpiracionYRenovacion
+    router_test.go:359: solo en FASE=base (actual global)
+--- SKIP: TestC_WS_ExpiracionYRenovacion (0.00s)
+=== RUN   TestC_WS_SinModuloSigueEntregando
+    router_test.go:408: solo en FASE=sinexpiracion (actual global)
+--- SKIP: TestC_WS_SinModuloSigueEntregando (0.00s)
+=== RUN   TestE_Persistidas_Base
+    router_test.go:441: solo en FASE=base (actual global)
+--- SKIP: TestE_Persistidas_Base (0.00s)
+=== RUN   TestE_Persistidas_Prod
+    router_test.go:459: solo en FASE=prod (actual global)
+--- SKIP: TestE_Persistidas_Prod (0.00s)
+=== RUN   TestF_Limites
+    router_test.go:514: solo en FASE=base (actual global)
+--- SKIP: TestF_Limites (0.00s)
+=== RUN   TestG_EnmascaradoErrores
+    router_test.go:568: solo en FASE=base (actual global)
+--- SKIP: TestG_EnmascaradoErrores (0.00s)
+=== RUN   TestG_PassThrough
+    router_test.go:585: solo en FASE=passthrough (actual global)
+--- SKIP: TestG_PassThrough (0.00s)
+=== RUN   TestG_TimeoutSubgrafoYDatosParciales
+    router_test.go:603: solo en FASE=base (actual global)
+--- SKIP: TestG_TimeoutSubgrafoYDatosParciales (0.00s)
+=== RUN   TestG_BatchingEntidades
+    router_test.go:618: solo en FASE=base (actual global)
+--- SKIP: TestG_BatchingEntidades (0.00s)
+=== RUN   TestIntrospeccion_Base
+    router_test.go:644: solo en FASE=base (actual global)
+--- SKIP: TestIntrospeccion_Base (0.00s)
+=== RUN   TestGlobal_Deadline
+    router_test.go:658: 200 en 1.001941498s: {"errors":[{"message":"Failed to fetch from Subgraph 'productos'."}],"data":{"lento":null}}
+--- PASS: TestGlobal_Deadline (1.01s)
+PASS
+
+--- logs del router (WARN/ERROR) ---
+router-1  | {"level":"warn","time":1797355882971,"msg":"The playground_enabled option is deprecated. Use the /playground/enabled option in the config instead.","hostname":"6e089b9a5d6f","pid":1,"service":"@wundergraph/router","service_version":"dev"}
+router-1  | {"level":"warn","time":1797355882971,"msg":"No graph token provided. The following Cosmo Cloud features are disabled. Not recommended for Production.","hostname":"6e089b9a5d6f","pid":1,"service":"@wundergraph/router","service_version":"dev","features":["Schema Usage Tracking","Persistent operations","Advanced Request Tracing"]}
+router-1  | {"level":"error","time":1797355884946,"msg":"/graphql","hostname":"6e089b9a5d6f","pid":1,"log_type":"request","method":"POST","path":"/graphql","query":"","ip":"[REDACTED]","user_agent":"Go-http-client/1.1","config_version":"00000000-0000-0000-0000-000000000000","latency":1.000648307,"status":200,"request_id":"6e089b9a5d6f/qIYFyRLg3j-000002"}

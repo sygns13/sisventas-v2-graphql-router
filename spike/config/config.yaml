@@ -1,0 +1,135 @@
+# Spike 13 T1: Cosmo Router 0.386.0 en modo archivo (sin control plane ni CDN). Claves verificadas
+# contra router/pkg/config/config.schema.json del tag router@0.386.0. El router expande ${VAR}.
+version: "1"
+listen_addr: 0.0.0.0:3002
+graphql_path: /graphql
+health_check_path: /health
+json_log: true
+log_level: info
+dev_mode: false
+playground_enabled: false
+
+# (a) Modo archivo: supergrafo compuesto offline por `wgc router compose`. Sin graph token: el router
+# no contacta al control plane, la CDN ni graphqlmetrics.
+execution_config:
+  file:
+    path: /grafo/supergrafo.json
+    watch: false
+graphql_metrics:
+  enabled: false
+telemetry:
+  tracing:
+    enabled: false
+  metrics:
+    otlp:
+      enabled: false
+    prometheus:
+      enabled: true
+      listen_addr: 0.0.0.0:8088
+
+# (c) JWT: JWKS de Keycloak (backchannel interno) + emisor de prueba del spike (tokens que expiran en segundos
+# y tokens con otra audiencia; el realm no se toca). Solo RS256; iss y aud estrictos.
+authentication:
+  jwt:
+    jwks:
+      - url: http://keycloak:8080/realms/sisventas/protocol/openid-connect/certs
+        issuers: ["${SV_KC_ISSUER}"]
+        audiences: [sisventas-api]
+        algorithms: [RS256]
+        refresh_interval: 1m
+        refresh_unknown_kid:
+          enabled: true
+      - url: http://emisor:9000/jwks.json
+        issuers: [spike-emisor]
+        audiences: [sisventas-api]
+        algorithms: [RS256]
+        refresh_interval: 1m
+authorization:
+  require_authentication: true
+
+# (c) WebSocket graphql-transport-ws: token en connection_init.payload.Authorization; se exporta como cabecera
+# para que el router lo propague al resolver entidades del evento.
+websocket:
+  enabled: true
+  absinthe_protocol:
+    enabled: false
+  authentication:
+    from_initial_payload:
+      enabled: true
+      key: Authorization
+      export_token:
+        enabled: true
+        header_key: Authorization
+
+headers:
+  all:
+    request:
+      - op: propagate
+        named: Authorization
+      - op: propagate
+        named: traceparent
+
+# (f) Límites
+security:
+  complexity_limits:
+    depth:
+      enabled: true
+      limit: 10
+    root_field_aliases:
+      enabled: true
+      limit: 30
+  cost_control:
+    enabled: true
+    mode: enforce
+    max_estimated_limit: ${SV_GQL_COSTO_MAX}
+    estimated_list_size: 20
+    expose_headers: true # X-WG-Cost-Estimated (solo spike)
+  block_non_persisted_operations:
+    enabled: false
+
+introspection:
+  enabled: true
+
+# (e) Operaciones persistidas desde archivos: /ops/<sha256>.json = {"version":1,"body":"..."}
+storage_providers:
+  file_system:
+    - id: ops
+      path: /ops
+persisted_operations:
+  storage:
+    provider_id: ops
+    object_prefix: operaciones
+
+# Tamaño de petición (mínimo admitido por el router: 1MB) y timeout por subgrafo
+traffic_shaping:
+  router:
+    max_request_body_size: 1MB
+  all:
+    request_timeout: 2s
+    # Reintentos activos por defecto (5 intentos, backoff 3s): con ellos el timeout de 2s se convertía en 17s.
+    # Lecturas: sin reintentos en el router (el cliente reintenta si quiere).
+    retry:
+      enabled: false
+
+# (g) Enmascarado de errores de subgrafos. Base: wrapped + omit_extensions (el router oculta TODO lo del
+# subgrafo). Variante passthrough.yaml: mensaje del subgrafo + solo extensions.code.
+subgraph_error_propagation:
+  enabled: true
+  mode: wrapped
+  attach_service_name: false
+  omit_locations: true
+  omit_extensions: true
+  allowed_extension_fields: [code]
+  default_extension_code: DOWNSTREAM_SERVICE_ERROR
+
+# (d) EDFS sobre NATS efímero del spike
+events:
+  providers:
+    nats:
+      - id: default
+        url: nats://nats-spike:4222
+
+modules:
+  svtenant:
+    cerrar_al_expirar: true
+    timeout_global: 5s

@@ -1,0 +1,38 @@
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: ["@key"])
+
+type Query {
+  "Búsqueda paginada (convención …Pagina, GQL-R3)."
+  productos(buscar: String, pagina: Int = 1, tamano: Int = 20): ProductoPagina!
+  producto(id: ID!): Producto
+  "Eco del token propagado por el router (prueba de propagación de Authorization)."
+  yo: Yo!
+  "Error interno con detalles sensibles: el router debe enmascararlos (g)."
+  fallaInterna: String
+  "Tarda 3 s respetando la cancelación del contexto: excede el timeout de subgrafo de 2 s."
+  lento: String
+}
+
+type ProductoPagina {
+  items: [Producto!]!
+  total: Int!
+  pagina: Int!
+  tamano: Int!
+}
+
+type Producto @key(fields: "id") {
+  id: ID!
+  nombre: String!
+  categoria: Categoria!
+}
+
+"Recursiva para probar el límite de profundidad (f)."
+type Categoria {
+  id: ID!
+  nombre: String!
+  padre: Categoria
+}
+
+type Yo {
+  tenantId: String
+  sub: String
+}

@@ -1,0 +1,21 @@
+# Subgrafo EDFS (sin servicio): suscripciones servidas por el router desde NATS (design §3).
+# "_tenant_" es un marcador: el módulo svtenant lo reemplaza por el tenant_id del token
+# (las plantillas de EDFS solo admiten {{ args.x }}, no claims).
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: ["@key", "@external"])
+
+directive @edfs__natsSubscribe(subjects: [String!]!, providerId: String! = "default", streamConfiguration: edfs__NatsStreamConfiguration) on FIELD_DEFINITION
+
+input edfs__NatsStreamConfiguration {
+  consumerInactiveThreshold: Int! = 30
+  consumerName: String!
+  streamName: String!
+}
+
+type Subscription {
+  ventaResultado(ventaId: ID!): VentaResultado!
+    @edfs__natsSubscribe(subjects: ["ui._tenant_.ventas.resultado.{{ args.ventaId }}"])
+}
+
+type VentaResultado @key(fields: "id", resolvable: false) {
+  id: ID! @external
+}
