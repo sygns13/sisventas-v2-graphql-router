@@ -1,6 +1,6 @@
 # Spike `13-graphql-lectura` T1: Cosmo Router
 
-> Fecha: 2026-12-15 · Rama `tarea/13-graphql-lectura-T1` · Estado: **pendiente de aprobación del usuario**
+> Fecha: 2026-12-15 · Rama `tarea/13-graphql-lectura-T1` · Estado: **aprobado** por el usuario (2026-12-15, R168)
 > Código y demostraciones: [`spike/`](../spike/README.md) · Evidencia: [`spike/evidencia/`](../spike/evidencia/)
 > Spike: nada de esto es código de producción. T3 reescribe la configuración y el módulo con pruebas propias.
 
@@ -74,13 +74,13 @@ security:
   cost_control: { enabled: true, mode: enforce, max_estimated_limit: ${SV_GQL_COSTO_MAX}, estimated_list_size: 20 }
   block_non_persisted_operations: { enabled: true }        # producción
 introspection: { enabled: false }                          # producción
-graphql_over_http: { status_codes: September2026 }         # según P-GQL-05
+graphql_over_http: { status_codes: September2026 }         # R164
 storage_providers: { file_system: [ { id: ops, path: /ops } ] }
 persisted_operations: { storage: { provider_id: ops, object_prefix: operaciones } }
 traffic_shaping:
-  router: { max_request_body_size: 1MB }                   # mínimo del router; 64 KB en Traefik (P-GQL-07)
+  router: { max_request_body_size: 1MB }                   # mínimo del router; 64 KB en Traefik (R166)
   all: { request_timeout: 2s, retry: { enabled: false } }
-subgraph_error_propagation: { enabled: true, mode: pass-through, allowed_extension_fields: [code], omit_locations: true }  # según P-GQL-06
+subgraph_error_propagation: { enabled: true, mode: pass-through, allowed_extension_fields: [code], omit_locations: true }  # R165
 events: { providers: { nats: [ { id: default, url: nats://… } ] } }
 modules: { svtenant: { cerrar_al_expirar: true, timeout_global: 5s } }
 ```
@@ -95,9 +95,8 @@ SDL del subgrafo de eventos (EDFS, sin servicio): [`spike/grafo/eventos.graphql`
 4. **Config de módulos.** El router decodifica la config de módulos con `mapstructure.Decode`, sin hook de duraciones: los tiempos se pasan como texto (`"5s"`) y se parsean en `Provision`.
 5. **Imagen.** El build propio usa `golang:1.26` (el router exige go 1.26.0) y distroless. El subgrafo Rust necesita `distroless/cc` (glibc).
 
-## 6. Impacto en specs (se aplica al aprobar)
+## 6. Decisiones del usuario e impacto en specs (aplicado 2026-12-15)
 
-- ADR-008: resultados de este spike, decisión EDFS + módulo y versión fijada.
-- `13` design §1/§3/§5: modo archivo verificado, módulo `svtenant` y claves exactas.
-- `13` requirements H-GQL-02 y H-GQL-03 (4401 y 400): según P-GQL-04 y P-GQL-05.
-- `13` T3: build propio del router, `retry.enabled: false`, regla de `COMPOSE_PROJECT_NAME` y límite de 64 KB en Traefik (P-GQL-07).
+- P-GQL-04 → R163: se acepta cierre 1000 (no 4401). P-GQL-05 → R164: 403 (`September2026`). P-GQL-06 → R165: `pass-through` + enmascarado en cada subgrafo. P-GQL-07 → R166: 64 KB en Traefik, por el momento. P-GQL-08 → R167: build propio con `svtenant`.
+- ADR-008: **Aceptada**, con los resultados, la decisión EDFS + módulo y la versión fijada.
+- `13` requirements H-GQL-02/03/04/05, design §1/§2/§3/§5/§6/§7 y T3 actualizados.
