@@ -43,7 +43,17 @@ func (c *conexionLimitada) Read(p []byte) (int, error) {
 	if e := c.cuenta.avanzar(p[:n]); e != nil {
 		return 0, e
 	}
-	return n, err
+	return n, sinDirecciones(err)
+}
+
+// sinDirecciones: si falla la lectura de connection_init, Cosmo manda al cliente el texto
+// del error, y el de net.OpError trae las IP internas. La causa conserva Timeout().
+func sinDirecciones(err error) error {
+	var op *net.OpError
+	if errors.As(err, &op) && op.Err != nil {
+		return op.Err
+	}
+	return err
 }
 
 // SyscallConn: el netpoll de Cosmo necesita el descriptor del socket.

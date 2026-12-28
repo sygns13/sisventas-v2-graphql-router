@@ -3,7 +3,11 @@ package svtenant
 import (
 	"bytes"
 	"errors"
+	"io"
+	"net"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/gobwas/ws"
 )
@@ -53,5 +57,42 @@ func TestContadorTramas(t *testing.T) {
 				t.Errorf("%s (de a %d): quedó a medias: %+v", c.nombre, paso, ct)
 			}
 		}
+	}
+}
+
+// Cosmo manda al cliente el texto del error de lectura.
+func TestLecturaSinDirecciones(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	cliente, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cliente.Close() }()
+	servidor, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = servidor.Close() }()
+	c := &conexionLimitada{Conn: servidor, cuenta: contadorTramas{max: 10}}
+
+	_ = c.SetReadDeadline(time.Now().Add(-time.Second))
+	_, err = c.Read(make([]byte, 1))
+	// El netpoll de Cosmo distingue el tiempo agotado con net.Error.
+	var red net.Error
+	if !errors.As(err, &red) || !red.Timeout() {
+		t.Fatalf("err = %v, se esperaba tiempo agotado", err)
+	}
+	if strings.Contains(err.Error(), "127.0.0.1") {
+		t.Errorf("muestra direcciones: %v", err)
+	}
+
+	_ = c.SetReadDeadline(time.Time{})
+	_ = cliente.Close()
+	if _, err = c.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+		t.Errorf("cierre del cliente: %v, se esperaba io.EOF", err)
 	}
 }

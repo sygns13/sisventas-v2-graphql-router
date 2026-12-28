@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -320,7 +321,8 @@ func TestWebSocketToken(t *testing.T) {
 	}
 }
 
-// Sin token no se puede dejar una conexión abierta: Cosmo espera connection_init 5 s.
+// Sin token no se puede dejar una conexión abierta: Cosmo espera connection_init 5 s. El
+// mensaje de error que manda antes de cerrar no lleva las direcciones internas.
 func TestWebSocketSinInit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 9*time.Second)
 	defer cancel()
@@ -332,12 +334,17 @@ func TestWebSocketSinInit(t *testing.T) {
 		defer func() { _ = res.Body.Close() }()
 	}
 	defer func() { _ = c.CloseNow() }()
-	// Antes de cerrar manda un mensaje de error.
+	var recibido strings.Builder
 	for err == nil {
-		_, _, err = c.Read(ctx)
+		var b []byte
+		_, b, err = c.Read(ctx)
+		recibido.Write(b)
 	}
 	if ctx.Err() != nil {
 		t.Fatalf("la conexión sigue abierta: %v", err)
+	}
+	if host, _, _ := net.SplitHostPort(local.dir); strings.Contains(recibido.String()+err.Error(), host) {
+		t.Fatalf("muestra direcciones internas: %s; %v", recibido.String(), err)
 	}
 }
 
