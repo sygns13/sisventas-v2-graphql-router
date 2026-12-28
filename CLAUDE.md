@@ -8,14 +8,37 @@ Router GraphQL federado de solo lectura (Cosmo Router, modo archivo, sin control
 
 ## Comandos
 
-Por definir en T3. Spike T1 (requiere `task up:identidad` + semilla en `../plataforma`):
-- `powershell -ExecutionPolicy Bypass -File spike\scripts\verificar.ps1 [-SinConstruir] [-Mantener]` — (a)–(g) en 6 fases; evidencia en `spike/evidencia/`.
-- Compose del spike: siempre `docker compose -p sv-graphql-spike -f spike/compose.spike.yaml --env-file ../plataforma/versions.env`. **Nunca** `--env-file ../plataforma/.env` (trae `COMPOSE_PROJECT_NAME=sisventas-v2` y pisa servicios de plataforma).
+- `task test` — unitarias y kit de seguridad (`test/integracion`: binario y `config.yaml` reales, IdP y subgrafos falsos; sin Docker). Una: `task test -- -run TestLimites ./test/integracion`.
+- `task test:race`, `task lint` — en contenedor.
+- `task up` — construye y levanta el router (los subgrafos ya arriba); todo junto: `task up:graphql-router` en `../plataforma`. `task logs`.
+- `task e2e` — por Traefik con tokens de Keycloak; requiere `task up:graphql-router` y la semilla (`task k6 -- semilla.js` en `../identidad`). `TestE2E_Flujo` (borde, composición, tenant, 64 KB, WebSocket) y `TestE2E_Produccion` (imagen por defecto en `sv-internal`, sin Internet: *allow-list*, GQL-NF1 y GQL-NF5).
+- `task supergrafo:actualizar VERSION=vX.Y.Z` — baja el Release de `contratos`, comprueba el SHA-256 y escribe `grafo/supergrafo.json` y `supergrafo.lock`. `task supergrafo:verificar`.
+- Spike T1 (referencia): `powershell -ExecutionPolicy Bypass -File spike\scripts\verificar.ps1`; ver `spike/README.md`.
 
 ## Arquitectura
 
-- `spike/` (T1): router propio (Cosmo 0.386.0 + módulo `svtenant`), subgrafos de juguete (Go/gqlgen, Rust/async-graphql), compose efímero (router + subgrafos + `nats-spike` + emisor de tokens de prueba) y verificador Go. Queda como referencia. Ver `spike/README.md`.
-- `docs/cosmo.md`: resultados del spike (capacidades verificadas, versión fijada, claves de configuración).
+- `cmd/graphql-router` — Cosmo 0.386.0 como librería + `svtenant`. Subcomando `salud` para el healthcheck (distroless). `cmd/supergrafo` — actualiza el supergrafo.
+- `internal/arranque` — valores por defecto y `Verificar`: revisa la configuración **efectiva** y no arranca si falta autenticación, si hay `dev_mode` o *playground*, o si fuera de `local`/`ci`/`staging` hay introspección u operaciones no persistidas. Hace falta porque Cosmo reemplaza por vacío, sin avisar, un `${VAR}` sin valor. Apaga también la telemetría de Cosmo (PostHog).
+- `internal/svtenant` — módulo de Cosmo: deadline global, tenant del token en el *subject* de las suscripciones, cierre en `exp`, mensajes WebSocket ≤ 64 KB y error con `code` cuando el subgrafo no responde GraphQL. Falla cerrado.
+- `config/config.yaml`, `grafo/`, `ops/operaciones/` (persistidas, `<sha256>.json`; las llena T5) van **dentro de la imagen**.
+- `test/e2e` — módulo Go aparte: `libs-go` cambiaría las dependencias con las que se verificó Cosmo.
+- `docs/cosmo.md` — capacidades verificadas y hallazgos.
+
+| Variable | Por defecto (imagen) | Local |
+|---|---|---|
+| `SV_ENV` | `prod` | `local` |
+| `SV_IDP_ISSUER`, `SV_IDP_JWKS_URL` | obligatorias | compose |
+| `SV_GQL_INTROSPECCION` | `false` | `true` |
+| `SV_GQL_SOLO_PERSISTIDAS` | `true` | `false` |
+| `SV_GQL_COSTO_MAX` | `3000` | `3000` |
+| `SV_OTEL_HABILITADO`, `SV_OTEL_ENDPOINT` | `true`, `http://otel-collector:4317` | igual |
+
+## Convenciones
+
+- **Subir Cosmo** = correr `task test`, `task e2e` y revisar `docs/cosmo.md` §7 (`SubscriptionOnCreate` es EXPERIMENTAL).
+- El límite de 64 KB en HTTP está en Traefik (`plataforma/traefik/dinamico/graphql.yml`); el router solo garantiza 1 MB. `/graphql/ws` se reescribe a `/graphql` y solo admite el handshake: va sin ForwardAuth.
+- `events` (NATS) entra en T4.
+- Compose propio: **nunca** `--env-file ../plataforma/.env` (trae `COMPOSE_PROJECT_NAME=sisventas-v2` y pisa servicios de plataforma).
 
 ## Reglas de oro
 

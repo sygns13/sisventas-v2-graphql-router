@@ -1,0 +1,62 @@
+# CI: flujos reutilizables de plataforma (01-plataforma design §7; 13-graphql-lectura T3).
+# e2e.yml (R253): compose completo, solo en master y a mano (workflow_dispatch).
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      rama:
+        description: Rama de los repos hermanos que la tengan (el resto, master)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    uses: sygns13/sisventas-v2-plataforma/.github/workflows/go.yml@v1
+    permissions:
+      contents: read
+      packages: write
+    with:
+      servicio: graphql-router
+
+  # Módulo aparte: el `./...` del flujo go no lo ve, y la e2e solo corre en master.
+  e2e-compila:
+    name: e2e compila (gofmt, go vet)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: graphql-router
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository_owner }}/sisventas-v2-libs-go
+          ref: master
+          path: libs-go
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: graphql-router/test/e2e/go.mod
+          cache-dependency-path: graphql-router/test/e2e/go.sum
+      - working-directory: graphql-router/test/e2e
+        run: test -z "$(gofmt -l .)" && go vet -tags e2e ./...
+
+  secretos:
+    uses: sygns13/sisventas-v2-plataforma/.github/workflows/secrets.yml@v1
+
+  e2e:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')
+    needs: [go, e2e-compila]
+    uses: sygns13/sisventas-v2-plataforma/.github/workflows/e2e.yml@v1
+    with:
+      servicio: graphql-router
+      prueba: TestE2E_(Flujo|Produccion)$
+      rama: ${{ inputs.rama }}

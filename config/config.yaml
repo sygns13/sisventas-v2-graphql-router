@@ -1,0 +1,120 @@
+# Cosmo Router 0.386.0 en modo archivo, sin control plane (13-graphql-lectura design §5). Los valores por defecto de las
+# variables están en internal/arranque, que además impide arrancar abierto fuera de local, ci y staging (R525).
+# Claves: router/pkg/config/config.schema.json del tag router@0.386.0.
+version: "1"
+listen_addr: ${SV_HTTP_ADDR}
+graphql_path: /graphql
+json_log: true
+log_level: info
+log_service_name: graphql-router
+
+execution_config:
+  file: { path: "${SV_GQL_SUPERGRAFO}", watch: false }
+graphql_metrics: { enabled: false }
+
+# Mismo origen que el SPA (02 design §2): sin CORS.
+cors: { enabled: false }
+playground: { enabled: false }
+introspection: { enabled: ${SV_GQL_INTROSPECCION} }
+# El plan y la traza de Cosmo muestran las URL y consultas de los subgrafos.
+query_plans_enabled: false
+engine: { enable_request_tracing: false }
+
+# JWT (H-GQL-02, ADR-019). El router autentica; cada subgrafo vuelve a validar y autoriza.
+authentication:
+  jwt:
+    jwks:
+      - url: ${SV_IDP_JWKS_URL}
+        issuers: ["${SV_IDP_ISSUER}"]
+        audiences: [sisventas-api]
+        algorithms: [RS256]
+        refresh_interval: 1m
+        refresh_unknown_kid: { enabled: true }
+authorization: { require_authentication: true }
+
+# El token llega en connection_init.payload.Authorization (el navegador no puede enviar la cabecera).
+websocket:
+  enabled: true
+  absinthe_protocol: { enabled: false }
+  authentication:
+    from_initial_payload:
+      enabled: true
+      key: Authorization
+      export_token: { enabled: true, header_key: Authorization }
+
+# traceparent lo pone el propio router (telemetry.tracing.propagation).
+headers:
+  all:
+    request:
+      - { op: propagate, named: Authorization }
+
+# Límites (H-GQL-03). Los 64 KB por petición los pone Traefik (R166); en WebSocket, svtenant.
+security:
+  block_mutations: { enabled: true } # solo lectura (GQL-R1)
+  block_non_persisted_operations: { enabled: ${SV_GQL_SOLO_PERSISTIDAS} }
+  complexity_limits:
+    depth: { enabled: true, limit: 10 }
+    root_field_aliases: { enabled: true, limit: 30 }
+  cost_control:
+    enabled: true
+    mode: enforce
+    max_estimated_limit: ${SV_GQL_COSTO_MAX}
+    estimated_list_size: 20
+graphql_over_http: { status_codes: September2026 } # 403 a lo no persistido (R164)
+file_upload: { enabled: false }
+
+# <SV_GQL_OPERACIONES>/operaciones/<sha256>.json = {"version":1,"body":"..."}. Las genera 14 (T5).
+storage_providers:
+  file_system:
+    - { id: ops, path: "${SV_GQL_OPERACIONES}" }
+persisted_operations:
+  storage: { provider_id: ops, object_prefix: operaciones }
+
+traffic_shaping:
+  router:
+    max_request_body_size: 1MB # mínimo de Cosmo
+    decompression_enabled: false # 64 KB en gzip pasarían como hasta 1 MB
+  all:
+    request_timeout: 2s
+    retry: { enabled: false } # activos por defecto: estiraban el corte de 2 s a 17 s
+
+# Cada subgrafo enmascara sus mensajes; de sus extensiones solo pasa `code` (H-GQL-05, R165).
+subgraph_error_propagation:
+  enabled: true
+  mode: pass-through
+  attach_service_name: false
+  omit_locations: true
+  allowed_extension_fields: [code]
+  default_extension_code: DOWNSTREAM_SERVICE_ERROR
+
+# ADR-020. Sin variables ni texto de la operación: pueden llevar datos personales.
+telemetry:
+  service_name: graphql-router
+  tracing:
+    enabled: ${SV_OTEL_HABILITADO}
+    sampling_rate: 1
+    parent_based_sampler: true
+    export_graphql_variables: false
+    operation_content_attributes: false
+    propagation: { trace_context: true }
+    exporters:
+      - { exporter: grpc, endpoint: "${SV_OTEL_ENDPOINT}", batch_timeout: 5s, export_timeout: 10s }
+  metrics:
+    # Cosmo no pone la operación en las métricas. En producción solo hay las persistidas; fuera, limita a 2000 series.
+    attributes:
+      - { key: graphql.operation.name, value_from: { expression: request.operation.name } }
+    otlp:
+      enabled: ${SV_OTEL_HABILITADO}
+      router_runtime: true
+      engine_stats: { subscriptions: true }
+      cost_stats: { estimated_enabled: true }
+      exporters:
+        - { exporter: grpc, endpoint: "${SV_OTEL_ENDPOINT}", temporality: cumulative }
+    prometheus: { enabled: false }
+compliance:
+  anonymize_ip: { enabled: true, method: redact }
+
+modules:
+  svtenant:
+    timeout_global: 5s
+    max_mensaje_ws: 65536

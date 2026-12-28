@@ -1,0 +1,46 @@
+# Fragmento de compose de graphql-router (perfil servicios). Lo incluye plataforma/compose.servicios.yaml con `include:`;
+# las variables salen de plataforma/versions.env y plataforma/.env. Levantar: `task up:graphql-router` (en plataforma).
+# Nunca `docker compose -f` de este archivo con --env-file ../plataforma/.env: define COMPOSE_PROJECT_NAME (docs/cosmo.md §5).
+# Sin labels de Traefik: las rutas /graphql y /graphql/ws están en plataforma/traefik/dinamico/graphql.yml (02 R138).
+services:
+  graphql-router:
+    build:
+      context: .
+      args:
+        SV_IMG_GO: ${SV_IMG_GO:?falta plataforma/versions.env}
+        SV_IMG_DISTROLESS: ${SV_IMG_DISTROLESS:?falta plataforma/versions.env}
+    image: sisventas-v2/graphql-router:local
+    profiles: [servicios]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    environment:
+      SV_ENV: ${SV_ENV:-local}
+      SV_OTEL_ENDPOINT: http://otel-collector:4317
+      # JWT del IdP (ADR-019): iss = URL pública; JWKS por la red interna (R127)
+      SV_IDP_ISSUER: https://auth.${SV_DOMINIO:-sisventas.localhost}/realms/sisventas
+      SV_IDP_JWKS_URL: http://keycloak:8080/realms/sisventas/protocol/openid-connect/certs
+      # Abierto solo en local, ci y staging (R525). En otro ambiente hay que definir false y true, o el router no arranca.
+      SV_GQL_INTROSPECCION: ${SV_GQL_INTROSPECCION:-true}
+      SV_GQL_SOLO_PERSISTIDAS: ${SV_GQL_SOLO_PERSISTIDAS:-false}
+      SV_GQL_COSTO_MAX: ${SV_GQL_COSTO_MAX:-3000}
+    networks: [sv-edge, sv-internal]
+    healthcheck:
+      test: ["CMD", "/graphql-router", "salud"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 10s
+    mem_limit: 256m
+
+networks:
+  sv-edge:
+    name: sv-edge
+    external: true
+  sv-internal:
+    name: sv-internal
+    external: true

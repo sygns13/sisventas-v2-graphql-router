@@ -100,3 +100,17 @@ SDL del subgrafo de eventos (EDFS, sin servicio): [`spike/grafo/eventos.graphql`
 - P-GQL-04 → R163: se acepta cierre 1000 (no 4401). P-GQL-05 → R164: 403 (`September2026`). P-GQL-06 → R165: `pass-through` + enmascarado en cada subgrafo. P-GQL-07 → R166: 64 KB en Traefik, por el momento. P-GQL-08 → R167: build propio con `svtenant`.
 - ADR-008: **Aceptada**, con los resultados, la decisión EDFS + módulo y la versión fijada.
 - `13` requirements H-GQL-02/03/04/05, design §1/§2/§3/§5/§6/§7 y T3 actualizados.
+
+## 7. Hallazgos de T3 (mismo Cosmo 0.386.0)
+
+1. **`${VAR}` sin valor = vacío, sin aviso.** Un nombre mal escrito deja el valor por defecto de Cosmo, que es abierto. Por eso `internal/arranque` verifica la configuración efectiva antes de arrancar.
+2. **Telemetría de uso.** El router envía datos a PostHog salvo `COSMO_TELEMETRY_DISABLED=true`; el binario la fuerza.
+3. **WebSocket solo en `graphql_path`.** No hay ruta propia para WebSocket: Traefik reescribe `/graphql/ws` a `/graphql`.
+4. **Mensajes WebSocket sin límite.** Cosmo los lee enteros antes de autenticar; `svtenant` corta la conexión pasados 64 KB (`max_mensaje_ws`).
+5. **Errores sin `code`.** Si el subgrafo no responde, excede los 2 s o devuelve algo que no es GraphQL, Cosmo no pone `extensions.code`. `svtenant` (`OnOriginResponse`) devuelve `DOWNSTREAM_SERVICE_ERROR`.
+6. **Hash persistido desconocido.** Responde 200 con `PERSISTED_QUERY_NOT_FOUND` (protocolo APQ), no 403; no ejecuta nada. Aceptado (P-GQL-10, R532).
+7. **El costo no ve `tamano`.** Sin `@listSize` en el SDL, cada lista cuenta 20 elementos: pedir 20 o 100 cuesta lo mismo (P-GQL-11: se revisa con `07` a `12` en el supergrafo, R533). Medido: búsqueda de Nueva venta 2141; listas anidadas de 2 niveles 8821; de 3 niveles 176821. Máximo: 3000.
+8. **Métricas sin operación.** Cosmo no etiqueta el nombre de la operación; se agrega con `telemetry.metrics.attributes`.
+9. **WebSocket sin `connection_init`.** Se cierra a los 5 s con un mensaje de error. Cosmo pone en él el texto del error de red, con la IP del contenedor y la de Traefik; `svtenant` las quita (`limite_ws.go`).
+10. **Peticiones comprimidas.** Cosmo descomprime gzip por defecto y mide el tamaño después; se apaga (`decompression_enabled: false`) para que los 64 KB de Traefik sean el tamaño real.
+11. **Dependencias.** El `go.mod` de Cosmo 0.386.0 trae versiones con vulnerabilidades (`chi`, `x/net`, `gobwas/ws`, `otel`): se suben en el nuestro.
