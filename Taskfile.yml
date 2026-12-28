@@ -1,0 +1,57 @@
+# Tareas de graphql-router (go-task). Carga plataforma/.env y versions.env (repo hermano ../plataforma).
+version: "3"
+
+dotenv: ["../plataforma/.env", "../plataforma/versions.env"]
+
+vars:
+  GOCACHE_VOL: -v sv-gomodcache:/go/pkg/mod -v sv-gobuildcache:/root/.cache/go-build
+
+tasks:
+  default:
+    cmds: [task --list]
+    silent: true
+
+  test:
+    desc: "Unitarias y kit de seguridad (binario real, subgrafos e IdP falsos; sin Docker). Una: task test -- -run TestLimites ./test/integracion"
+    cmds: ["go test -count=1 {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}"]
+
+  test:race:
+    desc: Pruebas con -race en contenedor (en Windows no hay gcc de 64 bits)
+    cmds:
+      - >-
+        docker run --rm -v "{{.ROOT_DIR}}:/w" {{.GOCACHE_VOL}} -e GOFLAGS=-buildvcs=false -e CGO_ENABLED=1 -w /w
+        {{.SV_IMG_GO_TEST}} go test -race -count=1 ./...
+
+  lint:
+    desc: golangci-lint (contenedor) en el router y en test/e2e
+    cmds:
+      - >-
+        docker run --rm -v "{{.ROOT_DIR}}/..:/w" {{.GOCACHE_VOL}} -v sv-golangcicache:/root/.cache/golangci-lint
+        -e GOFLAGS=-buildvcs=false -w /w/graphql-router {{.SV_IMG_GOLANGCI}}
+        sh -c "golangci-lint run --timeout 9m ./... && cd test/e2e && golangci-lint run --timeout 9m --build-tags e2e ./..."
+
+  supergrafo:actualizar:
+    desc: "Baja supergrafo.json de una versión de contratos, comprueba su SHA-256 y lo fija en supergrafo.lock: task supergrafo:actualizar VERSION=v0.1.0"
+    requires:
+      vars: [VERSION]
+    cmds: ["go run ./cmd/supergrafo {{.VERSION}}"]
+
+  supergrafo:verificar:
+    desc: grafo/supergrafo.json contra supergrafo.lock
+    cmds: [go test -count=1 -run TestSupergrafoFijado ./test/integracion]
+
+  up:
+    desc: Construye y levanta el router en el stack local (requiere los subgrafos; todo junto con `task up:graphql-router` en plataforma)
+    cmds: [task -d ../plataforma servicio:up SVC=graphql-router]
+
+  logs:
+    desc: Logs del contenedor
+    interactive: true
+    cmds: [docker logs -f --tail 200 sisventas-v2-graphql-router-1]
+
+  e2e:
+    desc: "Punta a punta contra el stack (task up:graphql-router en plataforma y la semilla de identidad). Una: task e2e -- -run TestE2E_Flujo"
+    cmds: ['go -C test/e2e test -tags e2e -count=1 -v {{.CLI_ARGS}} ./...']
+
+  secretos:
+    cmds: [gitleaks detect --no-banner --redact]

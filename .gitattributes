@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.ps1 eol=crlf
+# Su SHA-256 está en supergrafo.lock: ni fin de línea ni diff
+grafo/supergrafo.json -text -diff
