@@ -1,0 +1,1 @@
+{"version":1,"body":"query Shell_Contexto {\n  empresaActual {\n    id\n    ruc\n    razonSocial\n    __typename\n  }\n  modulos {\n    inventario\n    caja\n    compras\n    promociones\n    facturacionElectronica\n    __typename\n  }\n  misEstablecimientos {\n    id\n    nombre\n    codigo\n    esPuntoVenta\n    esAlmacen\n    __typename\n  }\n}"}
