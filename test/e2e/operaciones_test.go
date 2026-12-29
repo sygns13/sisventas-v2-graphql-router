@@ -1,0 +1,236 @@
+//go:build e2e
+
+package e2e_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"net/http"
+	"os"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/sygns13/sisventas-v2-libs-go/auth/testkit/kc"
+)
+
+// Contrato de cada operación persistida (13 design §4): la imagen de producción, con las operaciones que trae dentro,
+// contra los subgrafos reales y con datos de la empresa B. Una operación nueva necesita su caso aquí.
+func TestE2E_Operaciones(t *testing.T) {
+	limpiar(t)
+	defer limpiar(t)
+	b := sesion{base: "https://app." + dominio(t), c: clienteHTTP(t)}
+	b.tok = kc.Nuevo(t, "https://auth."+dominio(t)+"/realms/sisventas", b.c).Token(t, kc.AdminB)
+	hoy := time.Now().In(time.FixedZone("America/Lima", -5*60*60)).Format(time.DateOnly)
+	prepararB(t, b, hoy)
+	encenderPromociones(t, b)
+
+	// Los datos: un producto con precio y promoción en un establecimiento, y un cliente.
+	sufijo := strings.ToUpper(uuid.NewString()[:8])
+	marca := prefijo + sufijo
+	est := b.crear(t, "/organizacion/establecimientos", obj{
+		"nombre": "Tienda " + marca, "codigo": marca, "codigoSunat": strconv.Itoa(1000 + rand.IntN(9000)), //nolint:gosec // G404: dato de prueba
+		"esPuntoVenta": false, "esAlmacen": true, "direccion": "Jr. E2E 1", "ubigeo": "150101",
+	})
+	cat := b.crear(t, "/catalogo/categorias", obj{"nombre": marca})
+	und := b.crear(t, "/catalogo/unidades-medida", obj{"nombre": marca, "abreviatura": "O" + sufijo, "codigoSunat": "BX"})
+	var prod struct {
+		ID       string
+		Unidades []struct{ ID string }
+	}
+	b.api(t, http.MethodPost, "/catalogo/productos", obj{
+		"codigo": marca, "nombre": "Papel " + marca, "categoriaId": cat, "afectacionIgv": "10",
+		"unidades": []obj{{"unidadMedidaId": und, "factor": "1", "esBase": true}},
+	}, http.StatusCreated, &prod)
+	uni := prod.Unidades[0].ID
+	esperar(t, "el producto y el establecimiento en las réplicas de precios", 20*time.Second, func() bool {
+		return existe(t, "precios", `SELECT EXISTS (SELECT 1 FROM r_productos WHERE id = $1)
+			AND EXISTS (SELECT 1 FROM r_establecimientos WHERE id = $2)`, prod.ID, est)
+	})
+	// La primera lista de una empresa es la predeterminada, que no admite establecimientos (R458).
+	if !existe(t, "precios", "SELECT EXISTS (SELECT 1 FROM listas_precios WHERE predeterminada)") {
+		b.crear(t, "/precios/listas", obj{"nombre": marca + " General", "vigenteDesde": hoy})
+	}
+	lista := b.crear(t, "/precios/listas", obj{"nombre": marca, "vigenteDesde": hoy, "establecimientoIds": []string{est}})
+	b.api(t, http.MethodPut, "/precios/listas/"+lista+"/items", obj{
+		"items": []obj{{"productoId": prod.ID, "productoUnidadId": uni, "valor": "10"}},
+	}, http.StatusOK, nil)
+	ahora := time.Now().UTC().Truncate(time.Second)
+	desde, hasta := ahora.Add(-time.Minute).Format(time.RFC3339), ahora.Add(time.Hour).Format(time.RFC3339)
+	promo := b.crear(t, "/precios/promociones", obj{
+		"nombre": marca, "tipo": "PRODUCTO", "regla": obj{"productoIds": []string{prod.ID}},
+		"beneficio": obj{"tipo": "PORCENTAJE", "valor": "5"}, "vigenteDesde": desde, "vigenteHasta": hasta,
+		"todosEstablecimientos": false, "establecimientoIds": []string{est},
+	})
+	dni := fmt.Sprintf("%08d", rand.IntN(1e8)) //nolint:gosec // G404: dato de prueba
+	cli := b.crear(t, "/clientes/clientes", obj{
+		"tipoDocumento": "1", "numeroDocumento": dni, "nombre": marca, "direccion": "Jr. E2E 2",
+		"ubigeo": "150101", "correos": []string{"cliente@e2e.test"}, "telefono": "999999999",
+	})
+	var emp struct{ EmpresaActual obj }
+	b.leer(t, "{ empresaActual { id ruc razonSocial __typename } }", nil, &emp)
+
+	// Lo que debe llegar a la pantalla, completo. Los decimales llegan sin ceros finales: la pantalla les da formato.
+	dato := func(tipo string, campos obj) obj { campos["__typename"] = tipo; return campos }
+	precio := dato("PrecioVigente", obj{"valorUnitario": "10", "precioConImpuesto": "11.8"})
+	promocion := dato("Promocion", obj{"id": promo, "nombre": marca})
+	documento := dato("TipoDocumentoIdentidad", obj{"codigo": "1", "abreviatura": "DNI"})
+	casos := map[string]struct{ vars, data obj }{
+		"Shell_EmpresaActual": {nil, obj{"empresaActual": emp.EmpresaActual}},
+		"Catalogo_Listado": {obj{"buscar": marca, "establecimientoId": est}, obj{
+			"productos": dato("ProductoPagina", obj{"total": 1, "pagina": 0, "tamano": 20, "items": []obj{dato("Producto", obj{
+				"id": prod.ID, "codigo": marca, "nombre": "Papel " + marca, "activo": true, "codigoProductoSunat": nil,
+				"categoria":     dato("Categoria", obj{"id": cat, "nombre": marca}),
+				"afectacionIgv": dato("AfectacionIgv", obj{"codigo": "10", "descripcion": "Gravado - Operación Onerosa"}),
+				"unidadBase": dato("ProductoUnidad", obj{
+					"id": uni, "precio": precio,
+					"unidadMedida": dato("UnidadMedida", obj{"id": und, "nombre": marca, "abreviatura": "O" + sufijo, "codigoSunat": "BX"}),
+				}),
+				"promocionVigente": promocion,
+			})}}),
+			"categorias": dato("CategoriaPagina", obj{"items": []obj{dato("Categoria", obj{"id": cat, "nombre": marca})}}),
+		}},
+		"NuevaVenta_BuscarProductos": {obj{"buscar": marca, "establecimientoId": est}, obj{
+			"productos": dato("ProductoPagina", obj{"total": 1, "items": []obj{dato("Producto", obj{
+				"id": prod.ID, "codigo": marca, "nombre": "Papel " + marca,
+				"unidades": []obj{dato("ProductoUnidad", obj{
+					"id": uni, "factor": "1", "esBase": true, "precio": precio,
+					"unidadMedida": dato("UnidadMedida", obj{"id": und, "nombre": marca, "abreviatura": "O" + sufijo}),
+				})},
+				"promocionVigente": promocion,
+			})}}),
+		}},
+		"Clientes_Listado": {obj{"buscar": dni}, obj{
+			"clientes": dato("ClientePagina", obj{"total": 1, "pagina": 0, "tamano": 20, "items": []obj{dato("Cliente", obj{
+				"id": cli, "tipoDocumento": documento, "numeroDocumento": dni, "nombre": marca, "condicionSunat": "NO_APLICA",
+				"esClientesVarios": false, "activo": true,
+				"credito": dato("Credito", obj{"linea": "0", "usado": "0", "bloqueado": true, "motivoBloqueo": "SIN_LINEA"}),
+			})}}),
+		}},
+		"Clientes_Detalle": {obj{"id": cli}, obj{
+			"cliente": dato("Cliente", obj{
+				"id": cli, "tipoDocumento": documento, "numeroDocumento": dni, "nombre": marca, "nombreComercial": nil,
+				"direccion": "Jr. E2E 2", "ubigeo": "150101", "correos": []string{"cliente@e2e.test"}, "telefono": "999999999",
+				"esClientesVarios": false, "condicionSunat": "NO_APLICA", "estadoContribuyente": nil, "condicionConsultadaEn": nil,
+				"credito": dato("Credito", obj{"linea": "0", "usado": "0", "disponible": "0", "bloqueado": true,
+					"bloqueoManual": false, "motivoBloqueo": "SIN_LINEA"}),
+				"activo": true, "version": 1,
+			}),
+		}},
+		"Precios_Listas": {nil, obj{
+			"listasPrecios": []obj{dato("ListaPrecios", obj{
+				"id": lista, "nombre": marca, "moneda": "PEN", "incluyeImpuesto": false, "predeterminada": false,
+				"vigenteDesde": hoy, "vigenteHasta": nil, "establecimientoIds": []string{est}, "activo": true, "version": 1,
+			})},
+			"establecimientos": []obj{dato("Establecimiento", obj{"id": est, "nombre": "Tienda " + marca})},
+		}},
+		"Promociones_Listado": {obj{"estado": "ACTIVA"}, obj{
+			"promociones": []obj{dato("Promocion", obj{
+				"id": promo, "nombre": marca, "tipo": "PRODUCTO", "aplicaA": "Papel " + marca,
+				"beneficio":    dato("Beneficio", obj{"tipo": "PORCENTAJE", "valor": "5"}),
+				"vigenteDesde": desde, "vigenteHasta": hasta, "estado": "ACTIVA", "version": 1,
+			})},
+		}},
+	}
+
+	// sv-edge publica el puerto; sv-internal llega a Keycloak y a los subgrafos.
+	const nombre = "sv-graphql-router-ops"
+	routerProduccion(t, nombre, "--network", "sv-edge", "--network", "sv-internal", "-p", "127.0.0.1::8080")
+	p := sesion{base: "http://" + docker(t, 10*time.Second, nil, "port", nombre, "8080/tcp"), c: &http.Client{Timeout: 20 * time.Second}, tok: b.tok}
+	porHash := func(t *testing.T, hash string, vars obj) (int, []byte) {
+		return p.enviar(t, http.MethodPost, "/graphql", nil,
+			obj{"variables": vars, "extensions": obj{"persistedQuery": obj{"version": 1, "sha256Hash": hash}}})
+	}
+
+	b2, err := os.ReadFile("../../operaciones.lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lock struct {
+		Actual struct{ Operaciones map[string]string }
+	}
+	if err := json.Unmarshal(b2, &lock); err != nil {
+		t.Fatal(err)
+	}
+	// Las listas sin filtro traen también lo que haya en B.
+	creados := map[string]bool{prod.ID: true, uni: true, cat: true, und: true, est: true, lista: true, promo: true, cli: true}
+	for op, hash := range lock.Actual.Operaciones {
+		t.Run(op, func(t *testing.T) {
+			c, ok := casos[op]
+			if !ok {
+				t.Fatal("falta su caso de contrato")
+			}
+			e, r := porHash(t, hash, c.vars)
+			var g struct{ Data, Errors any }
+			if err := json.Unmarshal(r, &g); err != nil || e != http.StatusOK || g.Errors != nil {
+				t.Fatalf("%d %s", e, r)
+			}
+			var quiere any
+			texto, _ := json.Marshal(c.data)
+			_ = json.Unmarshal(texto, &quiere)
+			if tiene := soloCreados(g.Data, creados); !reflect.DeepEqual(tiene, quiere) {
+				texto2, _ := json.Marshal(tiene)
+				t.Errorf("respuesta:\n%s\nse esperaba:\n%s", texto2, texto)
+			}
+		})
+	}
+	for op := range casos {
+		if lock.Actual.Operaciones[op] == "" {
+			t.Errorf("%s: hay caso, pero no está en operaciones.lock", op)
+		}
+	}
+
+	// Solo pasa lo del manifiesto.
+	if e, r := p.enviar(t, http.MethodPost, "/graphql", nil, obj{"query": "query Shell_EmpresaActual { empresaActual { id } }"}); e != http.StatusForbidden {
+		t.Errorf("no persistida = %d %s, se esperaba 403", e, r)
+	}
+	if e, r := porHash(t, strings.Repeat("0", 64), nil); e != http.StatusOK || !strings.Contains(string(r), "PERSISTED_QUERY_NOT_FOUND") {
+		t.Errorf("hash desconocido = %d %s", e, r)
+	}
+}
+
+// encenderPromociones: sin el módulo, promocionVigente es siempre null. No se apaga al terminar.
+func encenderPromociones(t *testing.T, s sesion) {
+	t.Helper()
+	var r struct{ Modulos obj }
+	s.leer(t, "{ modulos { inventario caja compras promociones facturacionElectronica version } }", nil, &r)
+	version := r.Modulos["version"]
+	delete(r.Modulos, "version")
+	if r.Modulos["promociones"] != true {
+		r.Modulos["promociones"] = true
+		e, b := s.enviar(t, http.MethodPut, "/api/organizacion/modulos", map[string]string{"If-Match": fmt.Sprintf(`"%v"`, version)}, r.Modulos)
+		if e != http.StatusOK {
+			t.Fatalf("PUT /modulos = %d %s", e, b)
+		}
+	}
+	esperar(t, "el módulo PROMOCIONES de B en la réplica de precios", 20*time.Second, func() bool {
+		return existe(t, "precios", "SELECT coalesce((SELECT promociones_on FROM r_tenant), false)")
+	})
+}
+
+// soloCreados quita de las listas los objetos con un id que la prueba no creó.
+func soloCreados(v any, creados map[string]bool) any {
+	switch v := v.(type) {
+	case obj:
+		for k, x := range v {
+			v[k] = soloCreados(x, creados)
+		}
+	case []any:
+		out := []any{}
+		for _, x := range v {
+			if o, ok := x.(obj); ok {
+				if id, _ := o["id"].(string); id != "" && !creados[id] {
+					continue
+				}
+			}
+			out = append(out, soloCreados(x, creados))
+		}
+		return out
+	}
+	return v
+}

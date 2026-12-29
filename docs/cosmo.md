@@ -134,3 +134,8 @@ SDL del subgrafo de eventos (EDFS, sin servicio): [`spike/grafo/eventos.graphql`
 3. **NATS caído.** Con `skip_unavailable_providers: true` el router arranca y responde consultas; se conecta solo cuando NATS vuelve, y las suscripciones abiertas siguen. Suscribirse mientras NATS está caído da error al cliente. Lo publicado durante la caída no se recupera (core NATS).
 4. **Conexión a NATS.** Cosmo solo se conecta si el supergrafo tiene suscripciones: con el real de hoy, `SV_NATS_*` no se usa todavía.
 5. **Medidas** (2 tenants × 100 suscriptores, 1 000 eventos): 0 entregas cruzadas (GQL-NF3); p50 1.6 ms, p95 2.2 ms, máximo 5.4 ms (GQL-NF4). Punta a punta por Traefik, del *commit* al cliente: 7 a 22 ms.
+
+## 9. Hallazgos de T5: operaciones persistidas (mismo Cosmo 0.386.0)
+
+1. **Cosmo no comprueba el hash.** Sirve lo que diga `<sha256>.json`, sea o no el documento de ese SHA-256: lo comprueban `cmd/operaciones` y `TestOperacionesFijadas`.
+2. **Entidades en una petición.** Si dos partes de la consulta piden entidades distintas al mismo subgrafo (precio de la unidad y promoción del producto), Cosmo las junta: `f1: _entities(representations: $representations_f1) @include(if: $includeF1)`. `Catalogo_Listado` y `NuevaVenta_BuscarProductos` hacen 1 petición a `catalogo` y 1 a `precios`, con 1 fila o con 20.

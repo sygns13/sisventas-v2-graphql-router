@@ -16,6 +16,22 @@ import (
 	"github.com/sygns13/sisventas-v2-libs-go/auth/testkit/kc"
 )
 
+// routerProduccion levanta la imagen con sus valores por defecto (producción) y espera a que esté lista.
+func routerProduccion(t *testing.T, nombre string, opciones ...string) {
+	t.Helper()
+	docker(t, 20*time.Second, nil, "rm", "-f", nombre)
+	t.Cleanup(func() { docker(t, 20*time.Second, nil, "rm", "-f", nombre) })
+	args := append([]string{"run", "-d", "--name", nombre, "--read-only", "--cap-drop", "ALL", "--memory", "256m",
+		"-e", "SV_IDP_ISSUER=https://auth." + dominio(t) + "/realms/sisventas",
+		"-e", "SV_IDP_JWKS_URL=http://keycloak:8080/realms/sisventas/protocol/openid-connect/certs",
+		"-e", "SV_NATS_PASSWORD=sin-usar", // el supergrafo no tiene suscripciones: no se conecta
+	}, opciones...)
+	docker(t, 30*time.Second, nil, append(args, "sisventas-v2/graphql-router:local")...)
+	esperar(t, "el router de producción listo", 20*time.Second, func() bool {
+		return exec.CommandContext(t.Context(), "docker", "exec", nombre, "/graphql-router", "salud").Run() == nil
+	})
+}
+
 // La imagen con sus valores por defecto (producción), una operación persistida y solo la
 // red sv-internal, que no tiene salida a Internet: arranca y sirve (GQL-NF5), admite solo
 // lo persistido (H-GQL-03) y agrega menos de 10 ms de p95 (GQL-NF1).
@@ -38,17 +54,7 @@ func TestE2E_Produccion(t *testing.T) {
 	}
 	tok := kc.Nuevo(t, "https://auth."+dominio(t)+"/realms/sisventas", clienteHTTP(t)).Token(t, kc.VendA)
 
-	docker(t, 20*time.Second, nil, "rm", "-f", nombre)
-	defer docker(t, 20*time.Second, nil, "rm", "-f", nombre)
-	docker(t, 30*time.Second, nil, "run", "-d", "--name", nombre, "--network", "sv-internal",
-		"--read-only", "--cap-drop", "ALL", "--memory", "256m",
-		"-e", "SV_IDP_ISSUER=https://auth."+dominio(t)+"/realms/sisventas",
-		"-e", "SV_IDP_JWKS_URL=http://keycloak:8080/realms/sisventas/protocol/openid-connect/certs",
-		"-e", "SV_NATS_PASSWORD=sin-usar", // el supergrafo no tiene suscripciones: no se conecta
-		"-v", ops+":/ops:ro", "sisventas-v2/graphql-router:local")
-	esperar(t, "el router de producción listo", 20*time.Second, func() bool {
-		return exec.CommandContext(t.Context(), "docker", "exec", nombre, "/graphql-router", "salud").Run() == nil
-	})
+	routerProduccion(t, nombre, "--network", "sv-internal", "-v", ops+":/ops:ro")
 
 	js, err := filepath.Abs("produccion.js")
 	if err != nil {

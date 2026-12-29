@@ -8,6 +8,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/nats-io/nats.go v1.50.0
+	github.com/vektah/gqlparser/v2 v2.5.30
 	github.com/wundergraph/cosmo/router v0.0.0-20261214160911-043eb0729efd
 	github.com/wundergraph/graphql-go-tools/v2 v2.36.1
 	go.uber.org/zap v1.27.1
@@ -19,6 +20,7 @@ require (
 	github.com/KimMachineGun/automemlimit v0.6.1 // indirect
 	github.com/MicahParks/jwkset v0.11.0 // indirect
 	github.com/MicahParks/keyfunc/v3 v3.6.2 // indirect
+	github.com/agnivade/levenshtein v1.2.1 // indirect
 	github.com/andybalholm/brotli v1.2.7 // indirect
 	github.com/benbjohnson/clock v1.3.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect

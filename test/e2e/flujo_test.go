@@ -35,11 +35,17 @@ func limpiar(t *testing.T) {
 	t.Helper()
 	const prod = "(SELECT id FROM productos WHERE tenant_id = $2 AND starts_with(codigo, $1))"
 	const lista = "(SELECT id FROM listas_precios WHERE tenant_id = $2 AND starts_with(nombre, $1))"
+	const promo = "(SELECT id FROM promociones WHERE tenant_id = $2 AND starts_with(nombre, $1))"
 	for svc, consultas := range map[string][]string{
 		"precios": {
 			"DELETE FROM items_lista WHERE lista_id IN " + lista,
+			"DELETE FROM lista_establecimientos WHERE lista_id IN " + lista,
 			"DELETE FROM listas_precios WHERE tenant_id = $2 AND starts_with(nombre, $1)",
+			"DELETE FROM promocion_establecimientos WHERE promocion_id IN " + promo,
+			"DELETE FROM promociones WHERE tenant_id = $2 AND starts_with(nombre, $1)",
 		},
+		"clientes":     {"DELETE FROM clientes WHERE tenant_id = $2 AND starts_with(nombre, $1)"},
+		"organizacion": {"DELETE FROM establecimientos WHERE tenant_id = $2 AND starts_with(codigo, $1)"},
 		"catalogo": {
 			"DELETE FROM producto_unidades WHERE producto_id IN " + prod,
 			"DELETE FROM productos WHERE tenant_id = $2 AND starts_with(codigo, $1)",

@@ -5,17 +5,15 @@
 package main
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"regexp"
 	"strings"
-	"time"
+
+	"github.com/sygns13/sisventas-v2-graphql-router/internal/descarga"
 )
 
 const releases = "https://github.com/sygns13/sisventas-v2-contratos/releases/download/"
@@ -59,19 +57,5 @@ func correr(args []string) error {
 }
 
 func bajar(version, archivo string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, releases+version+"/"+archivo, nil) //nolint:gosec // G704: URL fija; version pasó reVersion
-	if err != nil {
-		return nil, err
-	}
-	res, err := http.DefaultClient.Do(req) //nolint:gosec // G704
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s %s: estado %d", version, archivo, res.StatusCode)
-	}
-	return io.ReadAll(io.LimitReader(res.Body, 32<<20))
+	return descarga.Archivo(releases + version + "/" + archivo)
 }
