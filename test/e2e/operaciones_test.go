@@ -72,8 +72,10 @@ func TestE2E_Operaciones(t *testing.T) {
 		"tipoDocumento": "1", "numeroDocumento": dni, "nombre": marca, "direccion": "Jr. E2E 2",
 		"ubigeo": "150101", "correos": []string{"cliente@e2e.test"}, "telefono": "999999999",
 	})
-	var emp struct{ EmpresaActual obj }
-	b.leer(t, "{ empresaActual { id ruc razonSocial __typename } }", nil, &emp)
+	var emp obj
+	b.leer(t, `{ empresaActual { id ruc razonSocial __typename }
+		modulos { inventario caja compras promociones facturacionElectronica __typename }
+		misEstablecimientos { id nombre codigo esPuntoVenta esAlmacen __typename } }`, nil, &emp)
 
 	// Lo que debe llegar a la pantalla, completo. Los decimales llegan sin ceros finales: la pantalla les da formato.
 	dato := func(tipo string, campos obj) obj { campos["__typename"] = tipo; return campos }
@@ -81,7 +83,7 @@ func TestE2E_Operaciones(t *testing.T) {
 	promocion := dato("Promocion", obj{"id": promo, "nombre": marca})
 	documento := dato("TipoDocumentoIdentidad", obj{"codigo": "1", "abreviatura": "DNI"})
 	casos := map[string]struct{ vars, data obj }{
-		"Shell_EmpresaActual": {nil, obj{"empresaActual": emp.EmpresaActual}},
+		"Shell_Contexto": {nil, emp},
 		"Catalogo_Listado": {obj{"buscar": marca, "establecimientoId": est}, obj{
 			"productos": dato("ProductoPagina", obj{"total": 1, "pagina": 0, "tamano": 20, "items": []obj{dato("Producto", obj{
 				"id": prod.ID, "codigo": marca, "nombre": "Papel " + marca, "activo": true, "codigoProductoSunat": nil,
