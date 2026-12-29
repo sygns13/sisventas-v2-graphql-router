@@ -4,6 +4,7 @@ package e2e_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -178,6 +179,21 @@ func TestE2E_Flujo(t *testing.T) {
 		if e, r := b.enviar(t, http.MethodPost, "/graphql/ws", cab, obj{"query": "{ horaServidor }"}); e != http.StatusNotFound {
 			t.Errorf("%s /graphql/ws = %d %s, se esperaba 404", nombre, e, r)
 		}
+	}
+	// Sin Connection, Traefik reenviaría un GET normal. Y en /graphql, la URL no cuenta para los 64 KB.
+	for _, x := range []struct {
+		ruta string
+		cab  map[string]string
+	}{{"/graphql/ws", map[string]string{"Upgrade": "websocket"}}, {"/graphql/ws", map[string]string{"Upgrade": "websocket", "Connection": "keep-alive"}}, {"/graphql", nil}} {
+		if e := b.consultaGET(t, x.ruta, x.cab); e != http.StatusNotFound {
+			t.Errorf("GET %s %v = %d, se esperaba 404", x.ruta, x.cab, e)
+		}
+	}
+	// Firefox manda Connection: keep-alive, Upgrade.
+	nonce := uuid.New()
+	if e := b.consultaGET(t, "/graphql/ws", map[string]string{"Upgrade": "websocket", "Connection": "keep-alive, Upgrade",
+		"Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": base64.StdEncoding.EncodeToString(nonce[:]), "Sec-WebSocket-Protocol": "graphql-transport-ws"}); e != http.StatusSwitchingProtocols {
+		t.Errorf("handshake con varios valores en Connection = %d, se esperaba 101", e)
 	}
 
 	// 7. WebSocket por Traefik: el token va en connection_init.

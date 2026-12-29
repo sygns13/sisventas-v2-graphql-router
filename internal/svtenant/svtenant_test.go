@@ -146,12 +146,14 @@ func (c ctxPeticion) ResponseWriter() http.ResponseWriter { return c.w }
 func (c ctxPeticion) Request() *http.Request              { return c.r }
 
 func TestRouterOnRequest(t *testing.T) {
-	m := &Modulo{TimeoutGlobal: "5s", MaxMensajeWS: 10}
+	m := &Modulo{TimeoutGlobal: "5s", MaxMensajeWS: 10, MaxAlias: 1}
 	if err := m.Provision(nil); err != nil {
 		t.Fatal(err)
 	}
+	var res *httptest.ResponseRecorder
 	pedir := func(r *http.Request) (conDeadline, envuelto bool) {
-		m.RouterOnRequest(ctxPeticion{w: httptest.NewRecorder(), r: r}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		res = httptest.NewRecorder()
+		m.RouterOnRequest(ctxPeticion{w: res, r: r}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, conDeadline = r.Context().Deadline()
 			_, envuelto = w.(*escritorWS)
 		}))
@@ -166,14 +168,28 @@ func TestRouterOnRequest(t *testing.T) {
 	if d, e := pedir(ws); d || !e {
 		t.Errorf("WebSocket: deadline %v, envuelto %v", d, e)
 	}
+	// Solo Upgrade, sin Connection: no es un handshake.
+	mitad := httptest.NewRequest(http.MethodGet, "/graphql?query={a}", nil)
+	mitad.Header.Set("Upgrade", "websocket")
+	postWS := ws.Clone(t.Context())
+	postWS.Method = http.MethodPost
+	for nombre, r := range map[string]*http.Request{
+		"GET": httptest.NewRequest(http.MethodGet, "/graphql?query={a}", nil), "HEAD": httptest.NewRequest(http.MethodHead, "/graphql", nil),
+		"GET con medio handshake": mitad, "POST con handshake": postWS,
+	} {
+		if d, e := pedir(r); d || e || res.Code != http.StatusMethodNotAllowed || res.Header().Get("Allow") == "" {
+			t.Errorf("%s: %d, llegó a Cosmo = %v", nombre, res.Code, d || e)
+		}
+	}
 }
 
 func TestProvision(t *testing.T) {
 	for nombre, m := range map[string]*Modulo{
-		"sin timeout":      {MaxMensajeWS: 1},
-		"timeout inválido": {TimeoutGlobal: "5", MaxMensajeWS: 1},
-		"timeout 0":        {TimeoutGlobal: "0s", MaxMensajeWS: 1},
-		"sin tope de WS":   {TimeoutGlobal: "5s"},
+		"sin timeout":      {MaxMensajeWS: 1, MaxAlias: 1},
+		"timeout inválido": {TimeoutGlobal: "5", MaxMensajeWS: 1, MaxAlias: 1},
+		"timeout 0":        {TimeoutGlobal: "0s", MaxMensajeWS: 1, MaxAlias: 1},
+		"sin tope de WS":   {TimeoutGlobal: "5s", MaxAlias: 1},
+		"sin max_alias":    {TimeoutGlobal: "5s", MaxMensajeWS: 1},
 	} {
 		if err := m.Provision(nil); err == nil {
 			t.Errorf("%s: se esperaba error", nombre)
@@ -187,7 +203,7 @@ type ctxOrigen struct {
 }
 
 func (c ctxOrigen) Logger() *zap.Logger { return zap.NewNop() }
-func (c ctxOrigen) Error() error        { return c.err }
+func (c ctxOrigen) SendError() error    { return c.err }
 
 func TestOnOriginResponse(t *testing.T) {
 	con := func(estado int, tipo, cuerpo string) *http.Response {
@@ -200,7 +216,13 @@ func TestOnOriginResponse(t *testing.T) {
 		resp   *http.Response
 		estado int // 0 = pasa sin cambios
 	}{
-		{"JSON", de(200, "application/json; charset=utf-8"), 0},
+		{"GraphQL", con(200, "application/json; charset=utf-8", `{"data":{"a":1}}`), 0},
+		{"GraphQL con data null y errors", con(200, "application/json", `{"data":null,"errors":[{"message":"x"}]}`), 0},
+		{"JSON que no es GraphQL", con(200, "application/json", `{"detalle":"interno"}`), 200},
+		{"data null sin errors", con(200, "application/json", `{"data":null}`), 200},
+		{"lista JSON", con(200, "application/json", `[1]`), 200},
+		{"200 que dice ser JSON", de(200, "application/json"), 200},
+		{"data con 5xx sin errors", con(500, "application/json", `{"data":{"a":1}}`), 500},
 		{"GraphQL con 4xx", con(422, "application/graphql-response+json", errores), 0},
 		{"JSON con 5xx sin errors", con(500, "application/json", `{"detalle":"interno"}`), 500},
 		{"5xx que dice ser JSON", de(500, "application/json"), 500},

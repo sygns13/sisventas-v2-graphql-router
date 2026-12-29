@@ -10,6 +10,7 @@ package e2e_test
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -88,6 +89,29 @@ func (s sesion) enviar(t *testing.T, metodo, ruta string, cab map[string]string,
 		t.Fatal(err)
 	}
 	return res.StatusCode, r
+}
+
+// consultaGET manda una consulta en la URL por HTTP/1.1 (HTTP/2 no tiene Upgrade) y devuelve el estado.
+func (s sesion) consultaGET(t *testing.T, ruta string, cab map[string]string) int {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, s.base+ruta+"?query="+url.QueryEscape("{ horaServidor }"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+s.tok)
+	for k, v := range cab {
+		req.Header.Set(k, v)
+	}
+	tr := s.c.Transport.(*http.Transport).Clone()
+	tr.ForceAttemptHTTP2, tr.TLSClientConfig = false, &tls.Config{NextProtos: []string{"http/1.1"}, MinVersion: tls.VersionTLS12}
+	tr.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
+	defer tr.CloseIdleConnections()
+	res, err := (&http.Client{Transport: tr, Timeout: s.c.Timeout}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	return res.StatusCode
 }
 
 // api llama a un comando REST y exige el estado.

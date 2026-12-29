@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -141,6 +142,9 @@ func TestLimites(t *testing.T) {
 		}
 		return "{" + b.String() + " }"
 	}
+	anidados := func(n int) string {
+		return "{ producto(id: \"x\") " + strings.ReplaceAll(alias(n), "horaServidor", "nombre") + " }"
+	}
 	casos := []struct {
 		nombre, q string
 		estado    int
@@ -150,6 +154,9 @@ func TestLimites(t *testing.T) {
 		{"profundidad 11", profunda(11), 400, "depth"},
 		{"30 alias", alias(30), 200, ""},
 		{"31 alias", alias(31), 400, "alias"},
+		{"30 alias anidados", anidados(30), 200, ""},
+		{"31 alias anidados", anidados(31), 400, "too_many_aliases"},
+		{"31 alias entre la raíz y un fragmento", "{ r: producto(id: \"x\") { ...f } } fragment f on Producto " + strings.ReplaceAll(alias(30), "horaServidor", "nombre"), 400, "too_many_aliases"},
 		{"búsqueda de Nueva venta", `{ productos(buscar: "a", tamano: 20) { total items { id codigo nombre activo categoria { nombre } marca { nombre }
 			unidadBase { id unidadMedida { abreviatura } } promocionVigente { nombre tipo }
 			unidades { id factor codigoBarras unidadMedida { abreviatura } precio { valorUnitario precioConImpuesto lista { nombre } } } } } }`, 200, ""},
@@ -196,6 +203,7 @@ func TestErroresDeSubgrafos(t *testing.T) {
 		{"error de negocio con datos parciales", local, `{ horaServidor cliente(id: "x") { id } }`, "SIN_PERMISO", true, 0, time.Second},
 		{"error interno", local, `{ clientesVarios { id } }`, "ERROR_INTERNO", false, 0, time.Second},
 		{"HTTP 500 con texto", local, `{ politicaDescuento { rol } }`, "DOWNSTREAM_SERVICE_ERROR", false, 0, time.Second},
+		{"200 que no es GraphQL", local, `{ tasasImpuesto { id } }`, "DOWNSTREAM_SERVICE_ERROR", false, 0, time.Second},
 		{"corte a los 2 s", local, `{ horaServidor productoPorCodigoBarras(codigo: "1") { id } }`, "DOWNSTREAM_SERVICE_ERROR", true, 1900 * time.Millisecond, 3 * time.Second},
 		{"corte global", corto, `{ productoPorCodigoBarras(codigo: "1") { id } }`, "DOWNSTREAM_SERVICE_ERROR", false, 900 * time.Millisecond, 1800 * time.Millisecond},
 		{"subgrafo caído", corto, `{ horaServidor }`, "DOWNSTREAM_SERVICE_ERROR", false, 0, time.Second},
@@ -217,12 +225,30 @@ func TestErroresDeSubgrafos(t *testing.T) {
 			if res.Dur < c.min || res.Dur > c.max {
 				t.Errorf("tardó %v, se esperaba entre %v y %v", res.Dur, c.min, c.max)
 			}
-			for _, x := range []string{"sql", "secreta", "stacktrace", "main.go", "hunter2", "panic", "127.0.0.1", "dial tcp"} {
+			for _, x := range []string{"sql", "secreta", "stacktrace", "main.go", "hunter2", "panic", "127.0.0.1", "dial tcp", "Subgraph"} {
 				if strings.Contains(res.Cuerpo, x) {
 					t.Errorf("la respuesta deja ver %q", x)
 				}
 			}
 		})
+	}
+}
+
+// La causa que no ve el cliente sí queda en el log.
+func TestCausaEnElLog(t *testing.T) {
+	corto.consultar(t, token(t, nil), qHora)
+	causa := func() bool {
+		for l := range strings.Lines(corto.log.String()) {
+			if strings.Contains(l, "subgrafo sin respuesta GraphQL") && strings.Contains(l, "dial tcp") {
+				return true
+			}
+		}
+		return false
+	}
+	for lim := time.Now().Add(5 * time.Second); !causa(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(lim) {
+			t.Fatal("el log no dice por qué falló el subgrafo")
+		}
 	}
 }
 
@@ -243,6 +269,50 @@ func TestSinDepuracion(t *testing.T) {
 		if r.StatusCode != http.StatusNotFound {
 			t.Errorf("GET %s = %d, se esperaba 404", ruta, r.StatusCode)
 		}
+	}
+}
+
+// La URL no cuenta para los 64 KB de Traefik y queda en los logs: solo POST.
+func TestSoloPOST(t *testing.T) {
+	antes := subgrafos.total()
+	u := "http://" + local.dir + "/graphql?" + url.Values{"query": {`{ clientes(buscar: "DNI45678912") { total } }`},
+		"variables": {`{"x":"DNI45678912"}`}, "extensions": {`{"x":"DNI45678912"}`}, "operationName": {"DNI45678912"}}.Encode()
+	pedir := func(metodo, cuerpo string, cab map[string]string) *http.Response {
+		req, err := http.NewRequestWithContext(t.Context(), metodo, u, strings.NewReader(cuerpo))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token(t, nil))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("User-Agent", "prueba-solo-post")
+		for k, v := range cab {
+			req.Header.Set(k, v)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return res
+	}
+	for _, cab := range []map[string]string{nil, {"Upgrade": "websocket"}} {
+		if res := pedir(http.MethodGet, "", cab); res.StatusCode != http.StatusMethodNotAllowed || res.Header.Get("Allow") != http.MethodPost {
+			t.Errorf("GET %v = %d, Allow %q; se esperaba 405", cab, res.StatusCode, res.Header.Get("Allow"))
+		}
+	}
+	if subgrafos.total() != antes {
+		t.Error("una consulta por GET llegó a un subgrafo")
+	}
+	// Con POST vale el cuerpo; la URL no se usa, pero Cosmo la registra.
+	if res := pedir(http.MethodPost, `{"query":"{ horaServidor }"}`, nil); res.StatusCode != http.StatusOK {
+		t.Errorf("POST con parámetros en la URL = %d", res.StatusCode)
+	}
+	registrada := func() bool { return strings.Contains(local.log.String(), "prueba-solo-post") }
+	for lim := time.Now().Add(5 * time.Second); !registrada() && time.Now().Before(lim); {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !registrada() || strings.Contains(local.log.String(), "45678912") {
+		t.Errorf("registrada = %v; el log no debe tener el texto de la consulta", registrada())
 	}
 }
 
@@ -356,6 +426,20 @@ func TestWebSocketLimites(t *testing.T) {
 	}
 	if msgs, _ := sesionWS(t, local, aut, `{ productos { items { unidades { producto { unidades { id } } } } } }`); len(msgs) == 0 || msgs[len(msgs)-1].Type != "error" {
 		t.Errorf("costo: %+v", msgs)
+	}
+	antes := subgrafos.total()
+	anidados := "{ producto(id: \"x\") {"
+	for i := range 31 {
+		anidados += fmt.Sprintf(" a%d: nombre", i)
+	}
+	if msgs, _ := sesionWS(t, local, aut, anidados+" } }"); !strings.Contains(fmt.Sprintf("%s", msgs), "TOO_MANY_ALIASES") || subgrafos.total() != antes {
+		t.Errorf("31 alias anidados: %s", msgs)
+	}
+	// Corte global (1 s en este router), menor que el del subgrafo (2 s).
+	ini := time.Now()
+	msgs, err := sesionWS(t, corto, aut, `{ productoPorCodigoBarras(codigo: "1") { id } }`)
+	if d := time.Since(ini); err != nil || d > 1800*time.Millisecond || !strings.Contains(fmt.Sprintf("%s", msgs), "DOWNSTREAM_SERVICE_ERROR") {
+		t.Errorf("corte global por WebSocket en %v: %s, %v", d, msgs, err)
 	}
 	con := func(n int) map[string]any {
 		return map[string]any{"Authorization": aut["Authorization"], "relleno": strings.Repeat("x", n)}

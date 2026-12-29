@@ -7,6 +7,10 @@ graphql_path: /graphql
 json_log: true
 log_level: info
 log_service_name: graphql-router
+# Cosmo registra los parámetros de la URL, y pueden llevar datos personales. Un GET ni llega al registro (svtenant: 405);
+# un POST ignora estos parámetros, pero los registraría.
+access_logs:
+  router: { ignore_query_params_list: [query, variables, extensions, operationName] }
 
 execution_config:
   file: { path: "${SV_GQL_SUPERGRAFO}", watch: false }
@@ -54,7 +58,7 @@ security:
   block_non_persisted_operations: { enabled: ${SV_GQL_SOLO_PERSISTIDAS} }
   complexity_limits:
     depth: { enabled: true, limit: 10 }
-    root_field_aliases: { enabled: true, limit: 30 }
+    root_field_aliases: { enabled: true, limit: 30 } # solo los de la raíz; todos, en svtenant (max_alias)
   cost_control:
     enabled: true
     mode: enforce
@@ -118,3 +122,4 @@ modules:
   svtenant:
     timeout_global: 5s
     max_mensaje_ws: 65536
+    max_alias: 30
