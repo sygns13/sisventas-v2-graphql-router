@@ -27,8 +27,12 @@ func (m *Modulo) OnOriginResponse(resp *http.Response, ctx core.RequestContext) 
 		estado = resp.StatusCode
 		_ = resp.Body.Close()
 	}
-	// La causa solo queda en el log.
-	ctx.Logger().Error("subgrafo sin respuesta GraphQL", zap.Int("estado", estado), zap.Error(ctx.Error()))
+	// La causa solo queda en el log. Está en SendError: ctx.Error() aún no la tiene.
+	var causa error
+	if c, ok := ctx.(core.ModuleRequestContext); ok {
+		causa = c.SendError()
+	}
+	ctx.Logger().Error("subgrafo sin respuesta GraphQL", zap.Int("estado", estado), zap.Error(causa))
 	return respuestaJSON(estado, errorSubgrafo)
 }
 

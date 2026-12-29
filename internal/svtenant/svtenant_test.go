@@ -203,7 +203,7 @@ type ctxOrigen struct {
 }
 
 func (c ctxOrigen) Logger() *zap.Logger { return zap.NewNop() }
-func (c ctxOrigen) Error() error        { return c.err }
+func (c ctxOrigen) SendError() error    { return c.err }
 
 func TestOnOriginResponse(t *testing.T) {
 	con := func(estado int, tipo, cuerpo string) *http.Response {

@@ -234,6 +234,24 @@ func TestErroresDeSubgrafos(t *testing.T) {
 	}
 }
 
+// La causa que no ve el cliente sí queda en el log.
+func TestCausaEnElLog(t *testing.T) {
+	corto.consultar(t, token(t, nil), qHora)
+	causa := func() bool {
+		for l := range strings.Lines(corto.log.String()) {
+			if strings.Contains(l, "subgrafo sin respuesta GraphQL") && strings.Contains(l, "dial tcp") {
+				return true
+			}
+		}
+		return false
+	}
+	for lim := time.Now().Add(5 * time.Second); !causa(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(lim) {
+			t.Fatal("el log no dice por qué falló el subgrafo")
+		}
+	}
+}
+
 // El plan y la traza de Cosmo mostrarían las URL y las consultas a los subgrafos.
 func TestSinDepuracion(t *testing.T) {
 	b, _ := json.Marshal(map[string]any{"query": qHora})
