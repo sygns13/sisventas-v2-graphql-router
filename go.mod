@@ -162,3 +162,5 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/cenkalti/backoff.v1 v1.1.0 // indirect
 )
+
+replace github.com/wundergraph/cosmo/router => github.com/sygns13/sisventas-v2-cosmo/router v0.386.0-sv.1

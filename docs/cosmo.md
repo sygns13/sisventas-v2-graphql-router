@@ -120,7 +120,7 @@ SDL del subgrafo de eventos (EDFS, sin servicio): [`spike/grafo/eventos.graphql`
 ## 8. Hallazgos de T4: suscripciones (mismo Cosmo 0.386.0)
 
 1. **Token vencido.** Cosmo no vuelve a mirar el token después de `connection_init`. `svtenant` lee `exp` de ese mensaje y cierra la conexión con 4403 al llegar la hora (`expiracion_ws.go`). `graphql-ws` reconecta con 4403, no con 4401 (R548). No cierra el socket directamente: Cosmo busca las conexiones por descriptor (epoll) y uno reutilizado se confundiría; despierta la lectura y Cosmo libera la conexión con sus suscripciones.
-2. **Ráfagas al mismo *subject*: se pierden notificaciones (P-GQL-12).** `pkg/pubsub/nats/adapter.go` usa `make(chan *nats.Msg)` con `ChanSubscribe`: lo que llega mientras procesa un evento, `nats.go` lo descarta (*slow consumer*). Medido:
+2. **Ráfagas al mismo *subject*: se perdían notificaciones (P-GQL-12); corregido con un *fork* (R550).** En Cosmo, `pkg/pubsub/nats/adapter.go` usa `make(chan *nats.Msg)` con `ChanSubscribe`: lo que llega mientras procesa un evento, `nats.go` lo descarta (*slow consumer*). Medido:
 
    | Publicación | Enviadas → entregadas |
    |---|---|
@@ -128,7 +128,9 @@ SDL del subgrafo de eventos (EDFS, sin servicio): [`spike/grafo/eventos.graphql`
    | Con el *relay* real, una transacción | 3 → 1; 10 → 5; 30 → 14 |
    | Directa, copia de Cosmo con búfer de 1 024 | 2 → 2; 5 → 5; 20 → 20; 100 → 100 |
 
-   `ventaResultado` no se ve afectada (una notificación por venta). `stockActualizado`, sí.
+   Corrección: [`sygns13/sisventas-v2-cosmo`](https://github.com/sygns13/sisventas-v2-cosmo), rama `sv/0.386.0`, tag `router/v0.386.0-sv.1`, vía `replace` en `go.mod`. Trae solo `LICENSE` y `router/` de `043eb0729efd` (commit 1, mismo hash de árbol que el original) y el búfer de 1 024 (commit 2, una línea). `TestSuscripcionRafaga`: 100 de 100, en orden. Pasados 1 024 mensajes en espera, el resto se pierde (aceptado, R552).
+
+   Cosmo ya lo conoce: issue [#3706](https://github.com/wundergraph/cosmo/issues/3706), con los PR #3710 y #3784 abiertos al 2026-12-29. Cuando una versión lo traiga, se quita el `replace`.
 3. **NATS caído.** Con `skip_unavailable_providers: true` el router arranca y responde consultas; se conecta solo cuando NATS vuelve, y las suscripciones abiertas siguen. Suscribirse mientras NATS está caído da error al cliente. Lo publicado durante la caída no se recupera (core NATS).
 4. **Conexión a NATS.** Cosmo solo se conecta si el supergrafo tiene suscripciones: con el real de hoy, `SV_NATS_*` no se usa todavía.
 5. **Medidas** (2 tenants × 100 suscriptores, 1 000 eventos): 0 entregas cruzadas (GQL-NF3); p50 1.6 ms, p95 2.2 ms, máximo 5.4 ms (GQL-NF4). Punta a punta por Traefik, del *commit* al cliente: 7 a 22 ms.

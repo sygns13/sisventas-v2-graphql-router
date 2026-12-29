@@ -38,9 +38,10 @@ Router GraphQL federado de solo lectura (Cosmo Router, modo archivo, sin control
 
 ## Convenciones
 
+- **Cosmo sale de un *fork*** (`replace` en `go.mod` → `sygns13/sisventas-v2-cosmo`, tag `router/v0.386.0-sv.1`): una línea sobre 0.386.0 para no perder ráfagas de NATS (`docs/cosmo.md` §8, R550). Al subir de versión: si trae el arreglo (issue 3706), quitar el `replace`; si no, rehacer la rama `sv/<versión>` y su tag. `TestSuscripcionRafaga` avisa si falta.
 - **Subir Cosmo** = correr `task test`, `task e2e` y revisar `docs/cosmo.md` §7 (`SubscriptionOnCreate` es EXPERIMENTAL).
 - El límite de 64 KB en HTTP está en Traefik (`plataforma/traefik/dinamico/graphql.yml`); el router solo garantiza 1 MB. `/graphql/ws` se reescribe a `/graphql` y solo admite el handshake: va sin ForwardAuth.
-- Suscripciones: el *subject* lleva el literal `_tenant_` (lo reemplaza `svtenant`) y la notificación solo `{__typename, claves}` (`eventos.md` §1.1). Cosmo pierde ráfagas al mismo *subject* (`docs/cosmo.md` §8, P-GQL-12).
+- Suscripciones: el *subject* lleva el literal `_tenant_` (lo reemplaza `svtenant`) y la notificación solo `{__typename, claves}` (`eventos.md` §1.1).
 - Compose propio: **nunca** `--env-file ../plataforma/.env` (trae `COMPOSE_PROJECT_NAME=sisventas-v2` y pisa servicios de plataforma).
 
 ## Reglas de oro

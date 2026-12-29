@@ -417,6 +417,22 @@ func TestSuscripcionCarga(t *testing.T) {
 	}
 }
 
+// P-GQL-12: varias notificaciones seguidas al mismo subject llegan todas y en orden. Cosmo las
+// perdía; lo corrige el fork (go.mod, docs/cosmo.md §8).
+func TestSuscripcionRafaga(t *testing.T) {
+	n := conNATS(t)
+	w := n.r.abrir(t, deTenant(t, tenantA))
+	w.suscribir("1", "rafaga")
+	n.esperarSuscritos(t, 1)
+	const total = 100
+	for i := range total {
+		n.publicar(t, tenantA, "rafaga", strconv.Itoa(i))
+	}
+	for i := range total {
+		w.recibir(strconv.Itoa(i), tenantA)
+	}
+}
+
 // R537: la conexión se cierra en exp aunque no haya eventos ni consultas. Sin Docker, para
 // que corra también en `task test:race` (Linux: Cosmo lee con epoll).
 func TestWebSocketVencido(t *testing.T) {
