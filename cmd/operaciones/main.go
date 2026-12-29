@@ -141,7 +141,7 @@ func commitAnterior(previo *candado, nuevo version) string {
 	return ""
 }
 
-// leerManifiesto comprueba lo que el router no comprobaría: Cosmo sirve lo que diga el archivo, sea o no el del hash.
+// leerManifiesto rechaza aquí lo que en el router sería un 500 sin explicación (docs/cosmo.md §9) o rompería GQL-R4.
 func leerManifiesto(b []byte, commit string) (manifiesto, version, error) {
 	v := version{Commit: commit, Operaciones: map[string]string{}}
 	var m manifiesto

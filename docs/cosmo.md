@@ -137,5 +137,5 @@ SDL del subgrafo de eventos (EDFS, sin servicio): [`spike/grafo/eventos.graphql`
 
 ## 9. Hallazgos de T5: operaciones persistidas (mismo Cosmo 0.386.0)
 
-1. **Cosmo no comprueba el hash.** Sirve lo que diga `<sha256>.json`, sea o no el documento de ese SHA-256: lo comprueban `cmd/operaciones` y `TestOperacionesFijadas`.
+1. **Documento alterado.** Si `<sha256>.json` no contiene el documento de ese SHA-256, Cosmo responde 500 al pedirlo, sin decir la causa, ni en el log. `cmd/operaciones` y `TestOperacionesFijadas` lo detectan antes de construir la imagen.
 2. **Entidades en una petición.** Si dos partes de la consulta piden entidades distintas al mismo subgrafo (precio de la unidad y promoción del producto), Cosmo las junta: `f1: _entities(representations: $representations_f1) @include(if: $includeF1)`. `Catalogo_Listado` y `NuevaVenta_BuscarProductos` hacen 1 petición a `catalogo` y 1 a `precios`, con 1 fila o con 20.
