@@ -7,10 +7,12 @@
 //     "_tenant_" y aquí se reemplaza. Falla cerrado.
 //   - OnReceiveEvents: cierra la suscripción con el primer evento posterior a la
 //     expiración del token; Cosmo solo lo valida en connection_init.
-//   - RouterOnRequest: deadline global por petición HTTP (H-GQL-03) y tope de
-//     tamaño de los mensajes WebSocket (limite_ws.go).
+//   - RouterOnRequest: solo POST y el handshake WebSocket, deadline global por
+//     petición HTTP (H-GQL-03) y tope de los mensajes WebSocket (limite_ws.go).
+//   - Middleware y OnOriginRequest: alias de toda la operación, y deadline global
+//     de las consultas por WebSocket (limites.go).
 //   - OnOriginResponse: extensions.code también cuando el subgrafo no responde
-//     (error_subgrafo.go).
+//     GraphQL (error_subgrafo.go).
 package svtenant
 
 import (
@@ -42,13 +44,15 @@ func init() {
 	core.RegisterModule(&Modulo{})
 }
 
-// Modulo se configura en modules.svtenant. Los dos valores son obligatorios: sin
+// Modulo se configura en modules.svtenant. Los tres valores son obligatorios: sin
 // ellos el router no arranca.
 type Modulo struct {
 	// Texto ("5s"): Cosmo decodifica esta sección sin convertir duraciones.
 	TimeoutGlobal string `mapstructure:"timeout_global"`
 	// Bytes de un mensaje WebSocket del cliente, sumando sus fragmentos.
 	MaxMensajeWS int64 `mapstructure:"max_mensaje_ws"`
+	// Alias de una operación, anidados incluidos.
+	MaxAlias int `mapstructure:"max_alias"`
 
 	timeout time.Duration
 	ahora   func() time.Time
@@ -65,8 +69,8 @@ func (m *Modulo) Provision(_ *core.ModuleContext) error {
 	if err != nil {
 		return fmt.Errorf("svtenant.timeout_global: %w", err)
 	}
-	if d <= 0 || m.MaxMensajeWS <= 0 {
-		return errors.New("svtenant: timeout_global y max_mensaje_ws deben ser mayores que 0")
+	if d <= 0 || m.MaxMensajeWS <= 0 || m.MaxAlias <= 0 {
+		return errors.New("svtenant: timeout_global, max_mensaje_ws y max_alias deben ser mayores que 0")
 	}
 	m.timeout, m.ahora = d, time.Now
 	return nil
@@ -75,7 +79,14 @@ func (m *Modulo) Provision(_ *core.ModuleContext) error {
 // RouterOnRequest implementa core.RouterOnRequestHandler.
 func (m *Modulo) RouterOnRequest(ctx core.RequestContext, next http.Handler) {
 	w, r := ctx.ResponseWriter(), ctx.Request()
-	if websocket.IsWebSocketUpgrade(r) {
+	esWS := websocket.IsWebSocketUpgrade(r)
+	// Una consulta por GET va en la URL: no cuenta para los 64 KB de Traefik y queda en los logs.
+	if metodo := metodoAdmitido(esWS); r.Method != metodo {
+		w.Header().Set("Allow", metodo)
+		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+		return
+	}
+	if esWS {
 		// Sin deadline: una suscripción vive más que una petición.
 		next.ServeHTTP(&escritorWS{ResponseWriter: w, max: m.MaxMensajeWS}, r)
 		return
@@ -83,6 +94,13 @@ func (m *Modulo) RouterOnRequest(ctx core.RequestContext, next http.Handler) {
 	c, cancel := context.WithTimeout(r.Context(), m.timeout)
 	defer cancel()
 	next.ServeHTTP(w, r.WithContext(c))
+}
+
+func metodoAdmitido(esWS bool) string {
+	if esWS {
+		return http.MethodGet
+	}
+	return http.MethodPost
 }
 
 // SubscriptionOnCreate implementa core.SubscriptionOnCreateHandler.

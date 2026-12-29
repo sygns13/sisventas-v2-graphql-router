@@ -90,7 +90,7 @@ SDL del subgrafo de eventos (EDFS, sin servicio): [`spike/grafo/eventos.graphql`
 ## 5. Otros hallazgos
 
 1. **`COMPOSE_PROJECT_NAME` de `plataforma/.env`.** Pasar ese `.env` como `--env-file` a otro compose lo mete en el proyecto `sisventas-v2`. En el spike, el primer `up` recreó el `nats` de plataforma con la config del spike. Se restauró con `task up` en plataforma (healthy, streams verificados). Corrección aplicada: el spike usa `-p sv-graphql-spike`, no lee ese `.env` (toma solo las dos variables del admin del IdP al entorno) y su NATS se llama `nats-spike`. Regla para T3: el compose de `graphql-router` es parte de plataforma (`02` design §2, R138); nunca un `--env-file` con `COMPOSE_PROJECT_NAME`.
-2. **Límite de alias.** Cosmo limita los alias **de campos raíz** (`root_field_aliases`), no todos los alias. Si hace falta, se complementa con `complexity_limits.total_fields`.
+2. **Límite de alias.** Cosmo limita los alias **de campos raíz** (`root_field_aliases`), no todos los alias. `svtenant` cuenta los de toda la operación (`max_alias`; R535).
 3. **Expiración sin aviso.** El cierre por expiración no notifica al cliente. `14` (ADR-021) debe reconectar `graphql-ws` antes de `exp`, con `connectionParams` como función que lee el token vigente.
 4. **Config de módulos.** El router decodifica la config de módulos con `mapstructure.Decode`, sin hook de duraciones: los tiempos se pasan como texto (`"5s"`) y se parsean en `Provision`.
 5. **Imagen.** El build propio usa `golang:1.26` (el router exige go 1.26.0) y distroless. El subgrafo Rust necesita `distroless/cc` (glibc).
@@ -107,10 +107,12 @@ SDL del subgrafo de eventos (EDFS, sin servicio): [`spike/grafo/eventos.graphql`
 2. **Telemetría de uso.** El router envía datos a PostHog salvo `COSMO_TELEMETRY_DISABLED=true`; el binario la fuerza.
 3. **WebSocket solo en `graphql_path`.** No hay ruta propia para WebSocket: Traefik reescribe `/graphql/ws` a `/graphql`.
 4. **Mensajes WebSocket sin límite.** Cosmo los lee enteros antes de autenticar; `svtenant` corta la conexión pasados 64 KB (`max_mensaje_ws`).
-5. **Errores sin `code`.** Si el subgrafo no responde, excede los 2 s o devuelve algo que no es GraphQL, Cosmo no pone `extensions.code`. `svtenant` (`OnOriginResponse`) devuelve `DOWNSTREAM_SERVICE_ERROR`.
+5. **Errores sin `code`.** Si el subgrafo no responde, excede los 2 s o devuelve algo que no es GraphQL, Cosmo no pone `extensions.code`. `svtenant` (`OnOriginResponse`) devuelve `DOWNSTREAM_SERVICE_ERROR`. Con un 200 en JSON sin `data` ni `errors`, además, Cosmo muestra el nombre del subgrafo: `svtenant` lo trata igual.
 6. **Hash persistido desconocido.** Responde 200 con `PERSISTED_QUERY_NOT_FOUND` (protocolo APQ), no 403; no ejecuta nada. Aceptado (P-GQL-10, R532).
 7. **El costo no ve `tamano`.** Sin `@listSize` en el SDL, cada lista cuenta 20 elementos: pedir 20 o 100 cuesta lo mismo (P-GQL-11: se revisa con `07` a `12` en el supergrafo, R533). Medido: búsqueda de Nueva venta 2141; listas anidadas de 2 niveles 8821; de 3 niveles 176821. Máximo: 3000.
 8. **Métricas sin operación.** Cosmo no etiqueta el nombre de la operación; se agrega con `telemetry.metrics.attributes`.
 9. **WebSocket sin `connection_init`.** Se cierra a los 5 s con un mensaje de error. Cosmo pone en él el texto del error de red, con la IP del contenedor y la de Traefik; `svtenant` las quita (`limite_ws.go`).
 10. **Peticiones comprimidas.** Cosmo descomprime gzip por defecto y mide el tamaño después; se apaga (`decompression_enabled: false`) para que los 64 KB de Traefik sean el tamaño real.
 11. **Dependencias.** El `go.mod` de Cosmo 0.386.0 trae versiones con vulnerabilidades (`chi`, `x/net`, `gobwas/ws`, `otel`): se suben en el nuestro.
+12. **Las operaciones por WebSocket no pasan por `Middleware`** ni tienen el deadline de `RouterOnRequest`: `svtenant` les aplica los alias y el plazo en `OnOriginRequest`, antes de cada llamada a un subgrafo.
+13. **Consultas por GET.** Cosmo las admite y registra la URL (por defecto solo omite `variables`); `svtenant` responde 405 y `access_logs` omite los parámetros de GraphQL.

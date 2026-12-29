@@ -105,7 +105,7 @@ func correr(m *testing.M, dir string) (int, error) {
 	// timeout_global menor que el de los subgrafos (2 s), para verlo cortar; organizacion, caído.
 	corto = &router{nombre: "corto", vars: []map[string]string{base, abierto}, extra: strings.Replace(overrides,
 		"organizacion: {", "organizacion: { routing_url: \"http://127.0.0.1:1/graphql\" } #", 1) +
-		"modules: { svtenant: { timeout_global: 1s, max_mensaje_ws: 65536 } }\n"}
+		"modules: { svtenant: { timeout_global: 1s, max_mensaje_ws: 65536, max_alias: 30 } }\n"}
 
 	routers := []*router{local, prod, corto}
 	errs := make([]error, len(routers))
@@ -279,6 +279,8 @@ func (f *falsos) de(nombre string) http.HandlerFunc {
 				`"extensions":{"code":"ERROR_INTERNO","sql":"select * from secreta","stacktrace":["main.go:1"]}}]}`)
 		case tiene("cliente"):
 			_, _ = io.WriteString(w, `{"data":{"cliente":null},"errors":[{"message":"sin permiso","path":["cliente"],"extensions":{"code":"SIN_PERMISO"}}]}`)
+		case tiene("tasasImpuesto"): // JSON que no es GraphQL
+			_, _ = io.WriteString(w, `{"detalle":"hunter2"}`)
 		case tiene("politicaDescuento"):
 			w.WriteHeader(http.StatusInternalServerError)
 			_, _ = io.WriteString(w, `panic: password=hunter2`)

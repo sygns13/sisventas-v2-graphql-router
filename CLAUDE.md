@@ -19,7 +19,7 @@ Router GraphQL federado de solo lectura (Cosmo Router, modo archivo, sin control
 
 - `cmd/graphql-router` — Cosmo 0.386.0 como librería + `svtenant`. Subcomando `salud` para el healthcheck (distroless). `cmd/supergrafo` — actualiza el supergrafo.
 - `internal/arranque` — valores por defecto y `Verificar`: revisa la configuración **efectiva** y no arranca si falta autenticación, si hay `dev_mode` o *playground*, o si fuera de `local`/`ci`/`staging` hay introspección u operaciones no persistidas. Hace falta porque Cosmo reemplaza por vacío, sin avisar, un `${VAR}` sin valor. Apaga también la telemetría de Cosmo (PostHog).
-- `internal/svtenant` — módulo de Cosmo: deadline global, tenant del token en el *subject* de las suscripciones, cierre en `exp`, mensajes WebSocket ≤ 64 KB y error con `code` cuando el subgrafo no responde GraphQL. Falla cerrado.
+- `internal/svtenant` — módulo de Cosmo: solo `POST` y el handshake WebSocket, deadline global y ≤ 30 alias en toda la operación (también por WebSocket), tenant del token en el *subject* de las suscripciones, cierre en `exp`, mensajes WebSocket ≤ 64 KB y error con `code` cuando el subgrafo no responde GraphQL. Falla cerrado.
 - `config/config.yaml`, `grafo/`, `ops/operaciones/` (persistidas, `<sha256>.json`; las llena T5) van **dentro de la imagen**.
 - `test/e2e` — módulo Go aparte: `libs-go` cambiaría las dependencias con las que se verificó Cosmo.
 - `docs/cosmo.md` — capacidades verificadas y hallazgos.
