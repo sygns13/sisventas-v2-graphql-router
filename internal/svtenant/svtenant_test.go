@@ -34,8 +34,12 @@ func deTenant(ids ...string) token {
 	for _, id := range ids {
 		obj[id] = map[string]any{}
 	}
-	return token{"tenant": obj}
+	return token{"tenant": obj, "exp": float64(ahoraPrueba.Unix() + 1)}
 }
+
+var ahoraPrueba = time.Unix(1_800_000_000, 0)
+
+func moduloPrueba() *Modulo { return &Modulo{ahora: func() time.Time { return ahoraPrueba }} }
 
 // Las interfaces embebidas dejan en nil lo que el módulo no debe usar.
 type ctxCrear struct {
@@ -64,9 +68,10 @@ func TestSubscriptionOnCreate(t *testing.T) {
 		{"tenant del token", deTenant(tA), []string{bien}, "ui." + tA + ".ventas.resultado.v1"},
 		{"otro tenant, otro subject", deTenant(tB), []string{bien}, "ui." + tB + ".ventas.resultado.v1"},
 		{"sin autenticación", nil, []string{bien}, ""},
-		{"token sin tenant", token{}, []string{bien}, ""},
+		{"token sin tenant", token{"exp": float64(ahoraPrueba.Unix() + 1)}, []string{bien}, ""},
+		{"token vencido", token{"tenant": map[string]any{tA: nil}, "exp": float64(ahoraPrueba.Unix())}, []string{bien}, ""},
 		{"dos tenants", deTenant(tA, tB), []string{bien}, ""},
-		{"tenant como texto", token{"tenant": tA}, []string{bien}, ""},
+		{"tenant como texto", token{"tenant": tA, "exp": float64(ahoraPrueba.Unix() + 1)}, []string{bien}, ""},
 		{"tenant comodín", deTenant("*"), []string{bien}, ""},
 		{"tenant con punto", deTenant("a.b"), []string{bien}, ""},
 		{"tenant en mayúsculas", deTenant(strings.ToUpper(tA)), []string{bien}, ""},
@@ -85,7 +90,7 @@ func TestSubscriptionOnCreate(t *testing.T) {
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
 			cfg := &natspubsub.SubscriptionEventConfiguration{Subjects: c.subjects}
-			err := (&Modulo{}).SubscriptionOnCreate(ctxCrear{aut: c.aut, cfg: cfg})
+			err := moduloPrueba().SubscriptionOnCreate(ctxCrear{aut: c.aut, cfg: cfg})
 			if c.quiere == "" {
 				if err == nil {
 					t.Fatalf("se esperaba rechazo; subjects %v", cfg.Subjects)
@@ -98,7 +103,7 @@ func TestSubscriptionOnCreate(t *testing.T) {
 		})
 	}
 	t.Run("otro proveedor", func(t *testing.T) {
-		if err := (&Modulo{}).SubscriptionOnCreate(ctxCrear{aut: deTenant(tA), cfg: otroProveedor{}}); err == nil {
+		if err := moduloPrueba().SubscriptionOnCreate(ctxCrear{aut: deTenant(tA), cfg: otroProveedor{}}); err == nil {
 			t.Fatal("se esperaba rechazo")
 		}
 	})
@@ -112,8 +117,7 @@ type ctxRecibir struct {
 func (c ctxRecibir) Authentication() authentication.Authentication { return c.aut }
 
 func TestOnReceiveEvents(t *testing.T) {
-	ahora := time.Unix(1_800_000_000, 0)
-	m := &Modulo{ahora: func() time.Time { return ahora }}
+	ahora, m := ahoraPrueba, moduloPrueba()
 	casos := []struct {
 		nombre string
 		aut    authentication.Authentication

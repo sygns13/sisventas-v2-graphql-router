@@ -1,0 +1,13 @@
+# Subgrafo `ventas` falso (09 aún no existe): lo sirven las pruebas.
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: ["@key"])
+
+type Query {
+  horaVentas: String!
+}
+
+type ResultadoVenta @key(fields: "id") {
+  id: ID!
+  estado: String!
+  "Tenant del token con el que el router pidió la entidad."
+  tenantVisto: String!
+}

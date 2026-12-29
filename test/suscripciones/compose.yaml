@@ -1,0 +1,10 @@
+# `task supergrafo:prueba` → supergrafo.json. Las pruebas cambian routing_url con `overrides`.
+version: 1
+subgraphs:
+  - name: ventas
+    routing_url: http://ventas:8080/graphql
+    schema:
+      file: ./ventas.graphql
+  - name: eventos
+    schema:
+      file: ./eventos.graphql

@@ -5,10 +5,10 @@
 //     de una suscripción sale del token, nunca de un argumento. Las plantillas de
 //     EDFS solo admiten {{ args.x }}, así que llevan el segmento literal
 //     "_tenant_" y aquí se reemplaza. Falla cerrado.
-//   - OnReceiveEvents: cierra la suscripción con el primer evento posterior a la
-//     expiración del token; Cosmo solo lo valida en connection_init.
 //   - RouterOnRequest: solo POST y el handshake WebSocket, deadline global por
-//     petición HTTP (H-GQL-03) y tope de los mensajes WebSocket (limite_ws.go).
+//     petición HTTP (H-GQL-03), tope de los mensajes WebSocket (limite_ws.go) y cierre de
+//     la conexión cuando vence el token (expiracion_ws.go).
+//   - OnReceiveEvents: no entrega eventos con el token vencido.
 //   - Middleware y OnOriginRequest: alias de toda la operación, y deadline global
 //     de las consultas por WebSocket (limites.go).
 //   - OnOriginResponse: extensions.code también cuando el subgrafo no responde
@@ -110,6 +110,9 @@ func (m *Modulo) SubscriptionOnCreate(ctx core.SubscriptionOnCreateHandlerContex
 		// Otro proveedor no pasaría por el reemplazo del tenant.
 		return &core.StreamHandlerError{Message: "suscripción no admitida"}
 	}
+	if !m.vigente(ctx.Authentication()) {
+		return &core.StreamHandlerError{Message: errTokenVencido.Error()}
+	}
 	tenant, err := tenantDe(ctx.Authentication())
 	if err != nil {
 		return &core.StreamHandlerError{Message: "no autorizado: " + err.Error()}
@@ -122,11 +125,11 @@ func (m *Modulo) SubscriptionOnCreate(ctx core.SubscriptionOnCreateHandlerContex
 	return nil
 }
 
-// OnReceiveEvents implementa core.StreamReceiveEventHandler. Con error, el router
-// cierra la suscripción sin avisar al cliente (R163): 14 reconecta antes de exp.
+// OnReceiveEvents implementa core.StreamReceiveEventHandler: segunda barrera, porque en exp
+// se cierra la conexión entera (expiracion_ws.go).
 func (m *Modulo) OnReceiveEvents(ctx core.StreamReceiveEventHandlerContext, eventos datasource.StreamEvents) (datasource.StreamEvents, error) {
 	if !m.vigente(ctx.Authentication()) {
-		return datasource.StreamEvents{}, &core.StreamHandlerError{Message: "token expirado"}
+		return datasource.StreamEvents{}, &core.StreamHandlerError{Message: errTokenVencido.Error()}
 	}
 	return eventos, nil
 }

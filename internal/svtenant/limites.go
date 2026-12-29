@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	codigoAlias = "TOO_MANY_ALIASES"
-	claveFin    = "svtenant.fin"
+	codigoAlias         = "TOO_MANY_ALIASES"
+	codigoSinAutenticar = "UNAUTHENTICATED"
+	claveFin            = "svtenant.fin"
 )
 
 // Middleware implementa core.RouterMiddlewareHandler. Cosmo solo limita los alias de los
@@ -31,12 +32,16 @@ func (m *Modulo) Middleware(ctx core.RequestContext, next http.Handler) {
 
 // OnOriginRequest implementa core.EnginePreOriginHandler. Las operaciones de un WebSocket no
 // pasan por Middleware ni por el deadline de RouterOnRequest: aquí se les aplican los dos,
-// antes de llamar a cada subgrafo.
+// antes de llamar a cada subgrafo. El token se revisa por si el cierre en exp no llegó a
+// programarse (expiracion_ws.go).
 func (m *Modulo) OnOriginRequest(req *http.Request, ctx core.RequestContext) (*http.Request, *http.Response) {
 	// OnOriginResponse lee el cuerpo, y Cosmo pide gzip.
 	req.Header.Set("Accept-Encoding", "identity")
 	if !websocket.IsWebSocketUpgrade(ctx.Request()) {
 		return req, nil
+	}
+	if !m.vigente(ctx.Authentication()) {
+		return req, respuestaJSON(http.StatusOK, cuerpoError(errTokenVencido.Error(), codigoSinAutenticar))
 	}
 	op := ctx.Operation()
 	if msg := m.excesoAlias(op.Content()); msg != "" {

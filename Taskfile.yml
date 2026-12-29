@@ -12,7 +12,7 @@ tasks:
     silent: true
 
   test:
-    desc: "Unitarias y kit de seguridad (binario real, subgrafos e IdP falsos; sin Docker). Una: task test -- -run TestLimites ./test/integracion"
+    desc: "Unitarias y kit de seguridad (binario real, subgrafos e IdP falsos; NATS con Docker). Una: task test -- -run TestLimites ./test/integracion"
     cmds: ["go test -count=1 {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}"]
 
   test:race:
@@ -39,6 +39,12 @@ tasks:
   supergrafo:verificar:
     desc: grafo/supergrafo.json contra supergrafo.lock
     cmds: [go test -count=1 -run TestSupergrafoFijado ./test/integracion]
+
+  supergrafo:prueba:
+    desc: Regenera el supergrafo de prueba de las suscripciones (test/suscripciones; requiere Node)
+    dir: test/suscripciones
+    env: { DISABLE_UPDATE_CHECK: "true", COSMO_TELEMETRY_DISABLED: "true" }
+    cmds: ["npx --yes wgc@0.136.6 router compose -i compose.yaml -o supergrafo.json"]
 
   up:
     desc: Construye y levanta el router en el stack local (requiere los subgrafos; todo junto con `task up:graphql-router` en plataforma)

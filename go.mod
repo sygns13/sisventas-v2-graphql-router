@@ -7,6 +7,7 @@ require (
 	github.com/gobwas/ws v1.5.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/gorilla/websocket v1.5.3
+	github.com/nats-io/nats.go v1.50.0
 	github.com/wundergraph/cosmo/router v0.0.0-20261214160911-043eb0729efd
 	github.com/wundergraph/graphql-go-tools/v2 v2.36.1
 	go.uber.org/zap v1.27.1
@@ -82,7 +83,6 @@ require (
 	github.com/mitchellh/mapstructure v1.5.0 // indirect
 	github.com/modelcontextprotocol/go-sdk v1.7.0 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
-	github.com/nats-io/nats.go v1.50.0 // indirect
 	github.com/nats-io/nkeys v0.4.15 // indirect
 	github.com/nats-io/nuid v1.0.1 // indirect
 	github.com/oklog/run v1.0.0 // indirect
@@ -162,3 +162,5 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/cenkalti/backoff.v1 v1.1.0 // indirect
 )
+
+replace github.com/wundergraph/cosmo/router => github.com/sygns13/sisventas-v2-cosmo/router v0.386.0-sv.1

@@ -58,5 +58,5 @@ jobs:
     uses: sygns13/sisventas-v2-plataforma/.github/workflows/e2e.yml@v1
     with:
       servicio: graphql-router
-      prueba: TestE2E_(Flujo|Produccion)$
+      prueba: TestE2E_
       rama: ${{ inputs.rama }}

@@ -1,6 +1,6 @@
 // Package integracion prueba el binario del router con config/config.yaml y el
-// supergrafo fijado, contra subgrafos e IdP falsos (13-graphql-lectura T3). Sin
-// Docker ni red externa.
+// supergrafo fijado, contra subgrafos e IdP falsos (13-graphql-lectura T3). Sin red
+// externa; solo las suscripciones usan Docker, para NATS (T4).
 package integracion
 
 import (
@@ -35,6 +35,7 @@ import (
 const (
 	issuer  = "https://auth.prueba/realms/sisventas"
 	tenantA = "01938f00-0000-7000-8000-00000000e00a"
+	tenantB = "01938f00-0000-7000-8000-00000000e00b"
 	// Única operación persistida en la prueba de producción.
 	opPersistida = "query Prueba_Hora { horaServidor }"
 )
@@ -43,6 +44,10 @@ var (
 	claveKC, claveAjena *rsa.PrivateKey
 	local, prod, corto  *router
 	subgrafos           *falsos
+	// Para levantar más routers desde una prueba.
+	binario, carpeta string
+	entornoAbierto   []map[string]string
+	urlVentas        string
 )
 
 func TestMain(m *testing.M) {
@@ -94,7 +99,7 @@ func correr(m *testing.M, dir string) (int, error) {
 	base := map[string]string{
 		"SV_IDP_ISSUER": issuer, "SV_IDP_JWKS_URL": idp.URL + "/certs",
 		"SV_GQL_SUPERGRAFO": "../../grafo/supergrafo.json", "SV_GQL_OPERACIONES": filepath.ToSlash(filepath.Dir(ops)),
-		"SV_OTEL_HABILITADO": "false",
+		"SV_OTEL_HABILITADO": "false", "SV_NATS_URL": "nats://127.0.0.1:1", "SV_NATS_PASSWORD": "prueba",
 	}
 	abierto := map[string]string{"SV_ENV": "local", "SV_GQL_INTROSPECCION": "true", "SV_GQL_SOLO_PERSISTIDAS": "false"}
 	// Un collector que no responde: el router no depende de él.
@@ -106,6 +111,11 @@ func correr(m *testing.M, dir string) (int, error) {
 	corto = &router{nombre: "corto", vars: []map[string]string{base, abierto}, extra: strings.Replace(overrides,
 		"organizacion: {", "organizacion: { routing_url: \"http://127.0.0.1:1/graphql\" } #", 1) +
 		"modules: { svtenant: { timeout_global: 1s, max_mensaje_ws: 65536, max_alias: 30 } }\n"}
+
+	ventas := httptest.NewServer(subgrafos.de("ventas"))
+	defer ventas.Close()
+	binario, carpeta, entornoAbierto, urlVentas = bin, dir, []map[string]string{base, abierto}, ventas.URL
+	defer pararNATS()
 
 	routers := []*router{local, prod, corto}
 	errs := make([]error, len(routers))
@@ -272,6 +282,8 @@ func (f *falsos) de(nombre string) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		tiene := func(s string) bool { return strings.Contains(string(q), s) }
 		switch {
+		case nombre == "ventas":
+			responderVentas(w, r, q)
 		case tiene("horaServidor"):
 			_, _ = io.WriteString(w, `{"data":{"horaServidor":"2026-12-28T10:00:00-05:00"}}`)
 		case tiene("clientesVarios"): // error interno con todo lo que no debe salir en extensions

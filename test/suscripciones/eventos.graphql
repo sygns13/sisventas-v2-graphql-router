@@ -1,0 +1,19 @@
+# Suscripciones de prueba (13 T4): las de H-GQL-04 llegan al supergrafo real con el subgrafo dueño (R544). Subgrafo sin
+# servicio: las sirve el router desde NATS. "_tenant_" lo reemplaza svtenant por el tenant del token.
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: ["@key", "@external"])
+
+directive @edfs__natsSubscribe(subjects: [String!]!, providerId: String! = "default", streamConfiguration: edfs__NatsStreamConfiguration) on FIELD_DEFINITION
+
+input edfs__NatsStreamConfiguration {
+  consumerInactiveThreshold: Int! = 30
+  consumerName: String!
+  streamName: String!
+}
+
+type Subscription {
+  ventaResultado(ventaId: ID!): ResultadoVenta! @edfs__natsSubscribe(subjects: ["ui._tenant_.ventas.resultado.{{ args.ventaId }}"])
+}
+
+type ResultadoVenta @key(fields: "id", resolvable: false) {
+  id: ID! @external
+}

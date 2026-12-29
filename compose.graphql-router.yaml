@@ -24,6 +24,10 @@ services:
       # JWT del IdP (ADR-019): iss = URL pública; JWKS por la red interna (R127)
       SV_IDP_ISSUER: https://auth.${SV_DOMINIO:-sisventas.localhost}/realms/sisventas
       SV_IDP_JWKS_URL: http://keycloak:8080/realms/sisventas/protocol/openid-connect/certs
+      # Suscripciones: el usuario graphql solo lee ui.> (plataforma/nats/nats-server.conf)
+      SV_NATS_URL: nats://nats:4222
+      SV_NATS_USER: graphql
+      SV_NATS_PASSWORD: ${SV_NATS_GRAPHQL_PASSWORD:?}
       # Abierto solo en local, ci y staging (R525). En otro ambiente hay que definir false y true, o el router no arranca.
       SV_GQL_INTROSPECCION: ${SV_GQL_INTROSPECCION:-true}
       SV_GQL_SOLO_PERSISTIDAS: ${SV_GQL_SOLO_PERSISTIDAS:-false}
