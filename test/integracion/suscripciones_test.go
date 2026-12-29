@@ -60,9 +60,14 @@ authorization {
 func docker(args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
+	// Sin stderr en la salida: al descargar la imagen, el progreso se mezclaría con el id.
+	out, err := exec.CommandContext(ctx, "docker", args...).Output()
 	if err != nil {
-		return "", fmt.Errorf("docker %s: %w: %s", args[0], err, out)
+		var salida *exec.ExitError
+		if errors.As(err, &salida) {
+			err = fmt.Errorf("%w: %s", err, salida.Stderr)
+		}
+		return "", fmt.Errorf("docker %s: %w", args[0], err)
 	}
 	return strings.TrimSpace(string(out)), nil
 }
