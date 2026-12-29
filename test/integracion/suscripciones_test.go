@@ -108,6 +108,13 @@ func (n *natsPrueba) iniciar() (err error) {
 		nats.MaxReconnects(-1), nats.ReconnectWait(200*time.Millisecond), nats.ReconnectBufSize(-1)); err != nil {
 		return err
 	}
+	// Conecta en segundo plano y no guarda lo publicado mientras tanto: sin esperar, el router puede llegar antes a NATS y
+	// la primera publicación falla.
+	for lim := time.Now().Add(20 * time.Second); !n.nc.IsConnected(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(lim) {
+			return fmt.Errorf("el emisor no conectó a NATS: %w", n.nc.LastError())
+		}
+	}
 	n.r, err = n.nuevoRouter("suscripciones")
 	return err
 }
