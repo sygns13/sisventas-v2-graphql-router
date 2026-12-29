@@ -40,6 +40,12 @@ tasks:
     desc: grafo/supergrafo.json contra supergrafo.lock
     cmds: [go test -count=1 -run TestSupergrafoFijado ./test/integracion]
 
+  operaciones:actualizar:
+    desc: "Baja las operaciones persistidas de un commit de frontend y las fija en operaciones.lock, junto con las anteriores: task operaciones:actualizar REF=<commit> [DESPLEGADO=<commit del SPA desplegado>]"
+    requires:
+      vars: [REF]
+    cmds: ["go run ./cmd/operaciones {{.REF}} {{.DESPLEGADO}}"]
+
   supergrafo:prueba:
     desc: Regenera el supergrafo de prueba de las suscripciones (test/suscripciones; requiere Node)
     dir: test/suscripciones

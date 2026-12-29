@@ -1,0 +1,1 @@
+{"version":1,"body":"query Shell_EmpresaActual {\n  empresaActual {\n    id\n    ruc\n    razonSocial\n    __typename\n  }\n}"}

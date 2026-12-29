@@ -1,0 +1,1 @@
+{"version":1,"body":"query Promociones_Listado($estado: EstadoPromocion) {\n  promociones(estado: $estado) {\n    id\n    nombre\n    tipo\n    aplicaA\n    beneficio {\n      tipo\n      valor\n      __typename\n    }\n    vigenteDesde\n    vigenteHasta\n    estado\n    version\n    __typename\n  }\n}"}

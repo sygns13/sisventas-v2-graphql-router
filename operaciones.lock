@@ -1,0 +1,14 @@
+{
+  "actual": {
+    "commit": "f5df317f79e728f019f6a4f8c79dbb1474d836ed",
+    "operaciones": {
+      "Catalogo_Listado": "4a80acbd1c2b5c5cf3e960c6fac921c4be681d592025c66f1f362f2981411004",
+      "Clientes_Detalle": "16d056eaaf2d7131884bc8ef6326656f9a875db8018959897d7e605dbbbfb693",
+      "Clientes_Listado": "927cc8155a384836705d9a42ba80affaf9480b38fd82d98d59c06b5d771cfe53",
+      "NuevaVenta_BuscarProductos": "735374032b71f0f23e6b9883908993f68a8dc25e76f4b5dc7ff2b9607fb497f0",
+      "Precios_Listas": "0a9043712badb05e8a2618b9d5a63c50aad2a085a431b53071c4e07aaddb487b",
+      "Promociones_Listado": "6357f745ecc0c8dcbfd3477fa486e90b137cdfc0b0664c100616743f910044f3",
+      "Shell_EmpresaActual": "e0ef0ed5b139baed443d2b465ec8c82374652587813c7edf164c1f7233c193c1"
+    }
+  }
+}
