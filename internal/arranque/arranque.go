@@ -26,12 +26,14 @@ var porDefecto = map[string]string{
 	"SV_GQL_COSTO_MAX":        "3000",
 	"SV_GQL_SUPERGRAFO":       "/grafo/supergrafo.json",
 	"SV_GQL_OPERACIONES":      "/ops",
+	"SV_NATS_URL":             "nats://nats:4222",
+	"SV_NATS_USER":            "graphql",
 	"SV_OTEL_HABILITADO":      "true",
 	"SV_OTEL_ENDPOINT":        "http://otel-collector:4317",
 	"CONFIG_PATH":             "/config/config.yaml",
 }
 
-var obligatorias = []string{"SV_IDP_ISSUER", "SV_IDP_JWKS_URL"}
+var obligatorias = []string{"SV_IDP_ISSUER", "SV_IDP_JWKS_URL", "SV_NATS_PASSWORD"}
 
 // Únicos ambientes donde se puede abrir la introspección o admitir operaciones
 // no persistidas (R525). Cualquier otro valor de SV_ENV cuenta como producción.

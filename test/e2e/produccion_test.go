@@ -44,6 +44,7 @@ func TestE2E_Produccion(t *testing.T) {
 		"--read-only", "--cap-drop", "ALL", "--memory", "256m",
 		"-e", "SV_IDP_ISSUER=https://auth."+dominio(t)+"/realms/sisventas",
 		"-e", "SV_IDP_JWKS_URL=http://keycloak:8080/realms/sisventas/protocol/openid-connect/certs",
+		"-e", "SV_NATS_PASSWORD=sin-usar", // el supergrafo no tiene suscripciones: no se conecta
 		"-v", ops+":/ops:ro", "sisventas-v2/graphql-router:local")
 	esperar(t, "el router de producción listo", 20*time.Second, func() bool {
 		return exec.CommandContext(t.Context(), "docker", "exec", nombre, "/graphql-router", "salud").Run() == nil

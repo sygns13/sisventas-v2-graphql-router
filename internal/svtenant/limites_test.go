@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/wundergraph/cosmo/router/core"
+	"github.com/wundergraph/cosmo/router/pkg/authentication"
 )
 
 type operacion struct {
@@ -24,7 +25,10 @@ type ctxOperacion struct {
 	r      *http.Request
 	op     operacion
 	claves map[string]any
+	aut    token
 }
+
+func (c ctxOperacion) Authentication() authentication.Authentication { return c.aut }
 
 func (c ctxOperacion) Request() *http.Request           { return c.r }
 func (c ctxOperacion) Operation() core.OperationContext { return c.op }
@@ -67,7 +71,8 @@ func TestOnOriginRequest(t *testing.T) {
 	if fin, res := llamar(ctxOperacion{r: http1, op: operacion{texto: "{ a }", tipo: "query"}}); !fin.IsZero() || res != nil {
 		t.Errorf("HTTP: fin %v, respuesta %v; ya lo cubren RouterOnRequest y Middleware", fin, res)
 	}
-	c := ctxOperacion{r: ws, op: operacion{texto: "{ a }", tipo: "query"}, claves: map[string]any{}}
+	aut := token{"exp": float64(ahora.Unix() + 60)}
+	c := ctxOperacion{r: ws, op: operacion{texto: "{ a }", tipo: "query"}, claves: map[string]any{}, aut: aut}
 	inicio := ahora
 	for range 2 { // la segunda llamada no estira el plazo
 		if fin, res := llamar(c); !fin.Equal(inicio.Add(5*time.Second)) || res != nil {
@@ -75,14 +80,20 @@ func TestOnOriginRequest(t *testing.T) {
 		}
 		ahora = ahora.Add(time.Second)
 	}
-	if fin, res := llamar(ctxOperacion{r: ws, op: operacion{texto: "subscription { a }", tipo: "subscription"}}); !fin.IsZero() || res != nil {
+	if fin, res := llamar(ctxOperacion{r: ws, op: operacion{texto: "subscription { a }", tipo: "subscription"}, aut: aut}); !fin.IsZero() || res != nil {
 		t.Errorf("suscripción: fin %v, respuesta %v", fin, res)
 	}
-	_, res := llamar(ctxOperacion{r: ws, op: operacion{texto: "{ x: a y: b }", tipo: "query"}})
+	_, res := llamar(ctxOperacion{r: ws, op: operacion{texto: "{ x: a y: b }", tipo: "query"}, aut: aut})
 	if res == nil {
 		t.Fatal("WebSocket con alias de más: llegó al subgrafo")
 	}
 	if b, _ := io.ReadAll(res.Body); !strings.Contains(string(b), codigoAlias) {
+		t.Errorf("%s", b)
+	}
+	c.aut = token{"exp": float64(ahora.Unix())}
+	if _, res := llamar(c); res == nil {
+		t.Error("WebSocket con el token vencido: llegó al subgrafo")
+	} else if b, _ := io.ReadAll(res.Body); !strings.Contains(string(b), codigoSinAutenticar) {
 		t.Errorf("%s", b)
 	}
 }

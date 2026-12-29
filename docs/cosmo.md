@@ -91,7 +91,7 @@ SDL del subgrafo de eventos (EDFS, sin servicio): [`spike/grafo/eventos.graphql`
 
 1. **`COMPOSE_PROJECT_NAME` de `plataforma/.env`.** Pasar ese `.env` como `--env-file` a otro compose lo mete en el proyecto `sisventas-v2`. En el spike, el primer `up` recreó el `nats` de plataforma con la config del spike. Se restauró con `task up` en plataforma (healthy, streams verificados). Corrección aplicada: el spike usa `-p sv-graphql-spike`, no lee ese `.env` (toma solo las dos variables del admin del IdP al entorno) y su NATS se llama `nats-spike`. Regla para T3: el compose de `graphql-router` es parte de plataforma (`02` design §2, R138); nunca un `--env-file` con `COMPOSE_PROJECT_NAME`.
 2. **Límite de alias.** Cosmo limita los alias **de campos raíz** (`root_field_aliases`), no todos los alias. `svtenant` cuenta los de toda la operación (`max_alias`; R535).
-3. **Expiración sin aviso.** El cierre por expiración no notifica al cliente. `14` (ADR-021) debe reconectar `graphql-ws` antes de `exp`, con `connectionParams` como función que lee el token vigente.
+3. **Expiración sin aviso** (resuelto en T4, §8). El cierre por expiración no notifica al cliente. `14` (ADR-021) debe reconectar `graphql-ws` antes de `exp`, con `connectionParams` como función que lee el token vigente.
 4. **Config de módulos.** El router decodifica la config de módulos con `mapstructure.Decode`, sin hook de duraciones: los tiempos se pasan como texto (`"5s"`) y se parsean en `Provision`.
 5. **Imagen.** El build propio usa `golang:1.26` (el router exige go 1.26.0) y distroless. El subgrafo Rust necesita `distroless/cc` (glibc).
 
@@ -116,3 +116,19 @@ SDL del subgrafo de eventos (EDFS, sin servicio): [`spike/grafo/eventos.graphql`
 11. **Dependencias.** El `go.mod` de Cosmo 0.386.0 trae versiones con vulnerabilidades (`chi`, `x/net`, `gobwas/ws`, `otel`): se suben en el nuestro.
 12. **Las operaciones por WebSocket no pasan por `Middleware`** ni tienen el deadline de `RouterOnRequest`: `svtenant` les aplica los alias y el plazo en `OnOriginRequest`, antes de cada llamada a un subgrafo.
 13. **Consultas por GET.** Cosmo las admite y registra la URL (por defecto solo omite `variables`); `svtenant` responde 405 y `access_logs` omite los parámetros de GraphQL.
+
+## 8. Hallazgos de T4: suscripciones (mismo Cosmo 0.386.0)
+
+1. **Token vencido.** Cosmo no vuelve a mirar el token después de `connection_init`. `svtenant` lee `exp` de ese mensaje y cierra la conexión con 4403 al llegar la hora (`expiracion_ws.go`). `graphql-ws` reconecta con 4403, no con 4401 (R548). No cierra el socket directamente: Cosmo busca las conexiones por descriptor (epoll) y uno reutilizado se confundiría; despierta la lectura y Cosmo libera la conexión con sus suscripciones.
+2. **Ráfagas al mismo *subject*: se pierden notificaciones (P-GQL-12).** `pkg/pubsub/nats/adapter.go` usa `make(chan *nats.Msg)` con `ChanSubscribe`: lo que llega mientras procesa un evento, `nats.go` lo descarta (*slow consumer*). Medido:
+
+   | Publicación | Enviadas → entregadas |
+   |---|---|
+   | Directa, sin pausa | 2 → 1; 5 → 1; 20 → 1; 100 → 1 |
+   | Con el *relay* real, una transacción | 3 → 1; 10 → 5; 30 → 14 |
+   | Directa, copia de Cosmo con búfer de 1 024 | 2 → 2; 5 → 5; 20 → 20; 100 → 100 |
+
+   `ventaResultado` no se ve afectada (una notificación por venta). `stockActualizado`, sí.
+3. **NATS caído.** Con `skip_unavailable_providers: true` el router arranca y responde consultas; se conecta solo cuando NATS vuelve, y las suscripciones abiertas siguen. Suscribirse mientras NATS está caído da error al cliente. Lo publicado durante la caída no se recupera (core NATS).
+4. **Conexión a NATS.** Cosmo solo se conecta si el supergrafo tiene suscripciones: con el real de hoy, `SV_NATS_*` no se usa todavía.
+5. **Medidas** (2 tenants × 100 suscriptores, 1 000 eventos): 0 entregas cruzadas (GQL-NF3); p50 1.6 ms, p95 2.2 ms, máximo 5.4 ms (GQL-NF4). Punta a punta por Traefik, del *commit* al cliente: 7 a 22 ms.

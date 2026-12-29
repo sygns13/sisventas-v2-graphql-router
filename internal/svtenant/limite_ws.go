@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/binary"
 	"errors"
+	"math"
 	"net"
 	"net/http"
 	"syscall"
@@ -30,18 +31,35 @@ func (e *escritorWS) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return &conexionLimitada{Conn: c, cuenta: contadorTramas{max: e.max}}, rw, nil
+	return nuevaConexionWS(c, e.max), rw, nil
 }
 
-type conexionLimitada struct {
+// conexionWS es la conexión que usa Cosmo: limita los mensajes que entran (este archivo) y
+// se cierra cuando vence el token (expiracion_ws.go).
+type conexionWS struct {
 	net.Conn
-	cuenta contadorTramas
+	entrada contadorTramas
+	vida    vida
 }
 
-func (c *conexionLimitada) Read(p []byte) (int, error) {
+func nuevaConexionWS(c net.Conn, max int64) *conexionWS {
+	return &conexionWS{Conn: c, entrada: contadorTramas{max: max, copiar: true},
+		vida: vida{salida: contadorTramas{max: math.MaxInt64}}}
+}
+
+func (c *conexionWS) Read(p []byte) (int, error) {
+	if c.vida.vencida.Load() {
+		return 0, errTokenVencido
+	}
 	n, err := c.Conn.Read(p)
-	if e := c.cuenta.avanzar(p[:n]); e != nil {
+	if c.vida.vencida.Load() {
+		return 0, errTokenVencido
+	}
+	if e := c.entrada.avanzar(p[:n]); e != nil {
 		return 0, e
+	}
+	if texto := c.entrada.primerTexto(); texto != nil {
+		c.programarCierre(texto)
 	}
 	return n, sinDirecciones(err)
 }
@@ -57,7 +75,7 @@ func sinDirecciones(err error) error {
 }
 
 // SyscallConn: el netpoll de Cosmo necesita el descriptor del socket.
-func (c *conexionLimitada) SyscallConn() (syscall.RawConn, error) {
+func (c *conexionWS) SyscallConn() (syscall.RawConn, error) {
 	sc, ok := c.Conn.(syscall.Conn)
 	if !ok {
 		return nil, errors.New("conexión sin descriptor")
@@ -65,8 +83,8 @@ func (c *conexionLimitada) SyscallConn() (syscall.RawConn, error) {
 	return sc.SyscallConn()
 }
 
-// contadorTramas sigue las cabeceras de las tramas del cliente (RFC 6455 §5.2) en
-// el flujo de bytes, sin guardar el contenido.
+// contadorTramas sigue las cabeceras de las tramas (RFC 6455 §5.2) en el flujo de bytes, sin
+// guardar el contenido, salvo el primer mensaje de texto si se pide.
 type contadorTramas struct {
 	max     int64
 	cab     [14]byte // 2 + longitud extendida (8) + máscara (4)
@@ -74,12 +92,21 @@ type contadorTramas struct {
 	saltar  int64    // contenido pendiente de la trama actual
 	mensaje int64    // acumulado del mensaje, entre fragmentos
 	fallo   error
+
+	copiar  bool   // falta entregar el primer mensaje de texto
+	texto   []byte // ese mensaje, sin máscara
+	listo   bool   // ya está completo
+	esTexto bool   // el mensaje en curso es de texto
+	enUno   bool   // la trama actual es parte de uno de texto
+	fin     bool   // y es la última
+	pos     int    // bytes de la trama ya copiados
 }
 
 func (t *contadorTramas) avanzar(p []byte) error {
 	for len(p) > 0 && t.fallo == nil {
 		if t.saltar > 0 {
 			n := min(t.saltar, int64(len(p)))
+			t.guardar(p[:n])
 			t.saltar -= n
 			p = p[n:]
 			continue
@@ -93,6 +120,34 @@ func (t *contadorTramas) avanzar(p []byte) error {
 		}
 	}
 	return t.fallo
+}
+
+// entreTramas: lo que pasó hasta ahora termina en el borde de una trama.
+func (t *contadorTramas) entreTramas() bool { return t.saltar == 0 && t.leidos == 0 }
+
+func (t *contadorTramas) guardar(p []byte) {
+	if !t.copiar || !t.enUno || t.listo {
+		return
+	}
+	mascara := t.cab[t.largoCabecera()-4:]
+	for _, b := range p {
+		if t.cab[1]&0x80 != 0 {
+			b ^= mascara[t.pos&3]
+		}
+		t.texto = append(t.texto, b)
+		t.pos++
+	}
+	t.listo = t.fin && int64(len(p)) == t.saltar
+}
+
+// primerTexto devuelve, una sola vez, el primer mensaje de texto completo.
+func (t *contadorTramas) primerTexto() []byte {
+	if !t.copiar || !t.listo {
+		return nil
+	}
+	b := t.texto
+	t.copiar, t.texto = false, nil
+	return b
 }
 
 func (t *contadorTramas) largoCabecera() int {
@@ -121,9 +176,15 @@ func (t *contadorTramas) trama() error {
 		return errMensajeGrande
 	}
 	t.saltar = int64(largo) //nolint:gosec // G115: largo ≤ max
-	if t.cab[0]&0x08 != 0 {
+	t.pos = 0
+	switch op := t.cab[0] & 0x0f; {
+	case op&0x08 != 0:
+		t.enUno = false
 		return nil // control (ping, pong, close): va entre fragmentos y no suma
+	case op != 0:
+		t.esTexto = op == 1
 	}
+	t.enUno, t.fin = t.esTexto, t.cab[0]&0x80 != 0
 	if t.mensaje += t.saltar; t.mensaje > t.max {
 		return errMensajeGrande
 	}

@@ -77,7 +77,7 @@ func TestLecturaSinDirecciones(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = servidor.Close() }()
-	c := &conexionLimitada{Conn: servidor, cuenta: contadorTramas{max: 10}}
+	c := nuevaConexionWS(servidor, 10)
 
 	_ = c.SetReadDeadline(time.Now().Add(-time.Second))
 	_, err = c.Read(make([]byte, 1))

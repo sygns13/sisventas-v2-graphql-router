@@ -17,6 +17,7 @@ func entorno(t *testing.T, vars map[string]string) {
 	t.Setenv("CONFIG_PATH", "../../config/config.yaml")
 	t.Setenv("SV_IDP_ISSUER", "https://auth.prueba/realms/sisventas")
 	t.Setenv("SV_IDP_JWKS_URL", "http://keycloak:8080/certs")
+	t.Setenv("SV_NATS_PASSWORD", "prueba")
 	for k, v := range vars {
 		t.Setenv(k, v)
 	}
@@ -43,6 +44,7 @@ func TestPreparar(t *testing.T) {
 		{"valor que no es booleano", map[string]string{"SV_GQL_SOLO_PERSISTIDAS": "si"}, "enabled"},
 		{"sin issuer", map[string]string{"SV_IDP_ISSUER": ""}, "SV_IDP_ISSUER"},
 		{"sin JWKS", map[string]string{"SV_IDP_JWKS_URL": ""}, "SV_IDP_JWKS_URL"},
+		{"sin clave de NATS", map[string]string{"SV_NATS_PASSWORD": ""}, "SV_NATS_PASSWORD"},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {

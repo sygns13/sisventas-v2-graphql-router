@@ -91,6 +91,17 @@ subgraph_error_propagation:
   allowed_extension_fields: [code]
   default_extension_code: DOWNSTREAM_SERVICE_ERROR
 
+# Suscripciones (EDFS, design §3): core NATS con el usuario graphql, que solo puede suscribirse a ui.>. Cosmo solo se
+# conecta si el supergrafo tiene suscripciones; con NATS caído arranca igual y se reconecta solo.
+events:
+  skip_unavailable_providers: true
+  providers:
+    nats:
+      - id: default
+        url: "${SV_NATS_URL}"
+        authentication:
+          user_info: { username: "${SV_NATS_USER}", password: "${SV_NATS_PASSWORD}" }
+
 # ADR-020. Sin variables ni texto de la operación: pueden llevar datos personales.
 telemetry:
   service_name: graphql-router
