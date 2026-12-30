@@ -5,6 +5,7 @@ package e2e_test
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"net/http"
 	"os"
@@ -38,13 +39,15 @@ func TestE2E_Operaciones(t *testing.T) {
 		"esPuntoVenta": false, "esAlmacen": true, "direccion": "Jr. E2E 1", "ubigeo": "150101",
 	})
 	cat := b.crear(t, "/catalogo/categorias", obj{"nombre": marca})
+	mar := b.crear(t, "/catalogo/marcas", obj{"nombre": marca})
+	pre := b.crear(t, "/catalogo/presentaciones", obj{"nombre": marca})
 	und := b.crear(t, "/catalogo/unidades-medida", obj{"nombre": marca, "abreviatura": "O" + sufijo, "codigoSunat": "BX"})
 	var prod struct {
 		ID       string
 		Unidades []struct{ ID string }
 	}
 	b.api(t, http.MethodPost, "/catalogo/productos", obj{
-		"codigo": marca, "nombre": "Papel " + marca, "categoriaId": cat, "afectacionIgv": "10",
+		"codigo": marca, "nombre": "Papel " + marca, "categoriaId": cat, "marcaId": mar, "presentacionId": pre, "afectacionIgv": "10",
 		"unidades": []obj{{"unidadMedidaId": und, "factor": "1", "esBase": true}},
 	}, http.StatusCreated, &prod)
 	uni := prod.Unidades[0].ID
@@ -59,6 +62,16 @@ func TestE2E_Operaciones(t *testing.T) {
 	lista := b.crear(t, "/precios/listas", obj{"nombre": marca, "vigenteDesde": hoy, "establecimientoIds": []string{est}})
 	b.api(t, http.MethodPut, "/precios/listas/"+lista+"/items", obj{
 		"items": []obj{{"productoId": prod.ID, "productoUnidadId": uni, "valor": "10"}},
+	}, http.StatusOK, nil)
+	var items struct {
+		ItemsLista struct{ Items []struct{ ID string } }
+	}
+	b.leer(t, "query($l: ID!) { itemsLista(listaId: $l) { items { id } } }", obj{"l": lista}, &items)
+	item := items.ItemsLista.Items[0].ID
+	// Una lista de un establecimiento no da precio sin él; la pantalla de producto consulta la predeterminada, que es de todos.
+	general := b.crear(t, "/precios/listas", obj{"nombre": marca + " Todos", "vigenteDesde": hoy})
+	b.api(t, http.MethodPut, "/precios/listas/"+general+"/items", obj{
+		"items": []obj{{"productoId": prod.ID, "productoUnidadId": uni, "valor": "20"}},
 	}, http.StatusOK, nil)
 	ahora := time.Now().UTC().Truncate(time.Second)
 	desde, hasta := ahora.Add(-time.Minute).Format(time.RFC3339), ahora.Add(time.Hour).Format(time.RFC3339)
@@ -76,12 +89,28 @@ func TestE2E_Operaciones(t *testing.T) {
 	b.leer(t, `{ empresaActual { id ruc razonSocial __typename }
 		modulos { inventario caja compras promociones facturacionElectronica __typename }
 		misEstablecimientos { id nombre codigo esPuntoVenta esAlmacen __typename } }`, nil, &emp)
+	// Datos de referencia y la política de B: se comparan con la misma lectura sin persistir.
+	var ref struct{ AfectacionesIgv, UnidadesSunat, PoliticaDescuento []obj }
+	b.leer(t, `{ afectacionesIgv { codigo descripcion gratuita __typename } unidadesSunat { codigo descripcion __typename }
+		politicaDescuento { rol topePorcentaje __typename } }`, nil, &ref)
+	if len(ref.AfectacionesIgv) == 0 || len(ref.UnidadesSunat) == 0 || len(ref.PoliticaDescuento) == 0 {
+		t.Fatalf("faltan datos de referencia: %+v", ref)
+	}
 
 	// Lo que debe llegar a la pantalla, completo. Los decimales llegan sin ceros finales: la pantalla les da formato.
 	dato := func(tipo string, campos obj) obj { campos["__typename"] = tipo; return campos }
 	precio := dato("PrecioVigente", obj{"valorUnitario": "10", "precioConImpuesto": "11.8"})
 	promocion := dato("Promocion", obj{"id": promo, "nombre": marca})
+	regla := obj{"productoIds": []string{prod.ID}}
+	promocionConRegla := dato("Promocion", obj{"id": promo, "nombre": marca, "tipo": "PRODUCTO", "regla": regla})
+	ref1 := func(tipo, id string) obj { return dato(tipo, obj{"id": id, "nombre": marca}) }
+	maestro := func(tipo, id string, extra obj) obj {
+		m := dato(tipo, obj{"id": id, "nombre": marca, "activo": true, "version": 1})
+		maps.Copy(m, extra)
+		return obj{"maestros": dato(tipo+"Pagina", obj{"total": 1, "items": []obj{m}})}
+	}
 	documento := dato("TipoDocumentoIdentidad", obj{"codigo": "1", "abreviatura": "DNI"})
+	establecimientos := []obj{dato("Establecimiento", obj{"id": est, "nombre": "Tienda " + marca, "activo": true})}
 	casos := map[string]struct{ vars, data obj }{
 		"Shell_Contexto": {nil, emp},
 		"Catalogo_Listado": {obj{"buscar": marca, "establecimientoId": est}, obj{
@@ -90,7 +119,8 @@ func TestE2E_Operaciones(t *testing.T) {
 				"categoria":     dato("Categoria", obj{"id": cat, "nombre": marca}),
 				"afectacionIgv": dato("AfectacionIgv", obj{"codigo": "10", "descripcion": "Gravado - Operación Onerosa"}),
 				"unidadBase": dato("ProductoUnidad", obj{
-					"id": uni, "precio": precio,
+					"id": uni, "precio": dato("PrecioVigente", obj{"valorUnitario": "10", "precioConImpuesto": "11.8",
+						"lista": dato("ListaPrecios", obj{"id": lista, "incluyeImpuesto": false})}),
 					"unidadMedida": dato("UnidadMedida", obj{"id": und, "nombre": marca, "abreviatura": "O" + sufijo, "codigoSunat": "BX"}),
 				}),
 				"promocionVigente": promocion,
@@ -127,16 +157,78 @@ func TestE2E_Operaciones(t *testing.T) {
 		"Precios_Listas": {nil, obj{
 			"listasPrecios": []obj{dato("ListaPrecios", obj{
 				"id": lista, "nombre": marca, "moneda": "PEN", "incluyeImpuesto": false, "predeterminada": false,
+				"derivarPorFactor": false, "redondeoDerivado": "TRUNCAR_2",
 				"vigenteDesde": hoy, "vigenteHasta": nil, "establecimientoIds": []string{est}, "activo": true, "version": 1,
 			})},
-			"establecimientos": []obj{dato("Establecimiento", obj{"id": est, "nombre": "Tienda " + marca})},
+			"establecimientos": establecimientos,
 		}},
+		"Precios_Items": {obj{"listaId": lista}, obj{
+			"listasPrecios": []obj{dato("ListaPrecios", obj{"id": lista, "nombre": marca, "incluyeImpuesto": false, "activo": true})},
+			"itemsLista": dato("ItemListaPagina", obj{"total": 1, "items": []obj{dato("ItemLista", obj{
+				"id": item, "valor": "10", "valorUnitario": "10", "precioConImpuesto": "11.8",
+				"producto":       dato("Producto", obj{"id": prod.ID, "codigo": marca, "nombre": "Papel " + marca}),
+				"productoUnidad": dato("ProductoUnidad", obj{"id": uni, "unidadMedida": ref1("UnidadMedida", und)}),
+			})}}),
+			"categorias": dato("CategoriaPagina", obj{"items": []obj{ref1("Categoria", cat)}}),
+		}},
+		"Precios_Politica":        {nil, obj{"politicaDescuento": ref.PoliticaDescuento}},
+		"Catalogo_Categorias":     {obj{"buscar": marca}, maestro("Categoria", cat, nil)},
+		"Catalogo_Marcas":         {obj{"buscar": marca}, maestro("Marca", mar, nil)},
+		"Catalogo_Presentaciones": {obj{"buscar": marca}, maestro("Presentacion", pre, nil)},
+		"Catalogo_Unidades": {obj{"buscar": marca}, maestro("UnidadMedida", und,
+			obj{"abreviatura": "O" + sufijo, "codigoSunat": "BX", "factorSugerido": nil})},
+		"Catalogo_UnidadesSunat": {nil, obj{"unidadesSunat": ref.UnidadesSunat}},
+		"Producto_Detalle": {obj{"id": prod.ID}, obj{
+			"producto": dato("Producto", obj{
+				"id": prod.ID, "codigo": marca, "nombre": "Papel " + marca, "descripcion": nil,
+				"categoria": ref1("Categoria", cat), "marca": ref1("Marca", mar), "presentacion": ref1("Presentacion", pre),
+				"afectacionIgv": dato("AfectacionIgv", obj{"codigo": "10"}), "codigoTasa": nil, "icbper": false, "isc": nil,
+				"codigoProductoSunat": nil, "controlaLotes": false, "stockMinimo": nil, "ubicacion": nil,
+				"activo": true, "version": 1,
+				"unidades": []obj{dato("ProductoUnidad", obj{
+					"id": uni, "factor": "1", "esBase": true, "codigoBarras": nil, "unidadMedida": ref1("UnidadMedida", und),
+				})},
+			}),
+		}},
+		"Producto_Opciones": {nil, obj{
+			"afectacionesIgv": ref.AfectacionesIgv,
+			"tasasImpuesto":   []obj{}, // la prueba no crea ninguna
+			"listasPrecios":   []obj{dato("ListaPrecios", obj{"id": lista, "nombre": marca, "incluyeImpuesto": false, "predeterminada": false})},
+		}},
+		"Producto_Precios": {obj{"id": prod.ID, "listaId": general}, obj{
+			"producto": dato("Producto", obj{"id": prod.ID, "unidades": []obj{dato("ProductoUnidad", obj{
+				"id": uni, "precio": dato("PrecioVigente", obj{"valorUnitario": "20", "precioConImpuesto": "23.6", "derivado": false}),
+			})}}),
+		}},
+		"Productos_Buscar": {obj{"buscar": marca}, obj{
+			"productos": dato("ProductoPagina", obj{"items": []obj{
+				dato("Producto", obj{"id": prod.ID, "codigo": marca, "nombre": "Papel " + marca}),
+			}}),
+		}},
+		"Productos_Elegido": {obj{"id": prod.ID, "establecimientoId": est}, obj{
+			"producto": dato("Producto", obj{
+				"id": prod.ID, "codigo": marca, "nombre": "Papel " + marca,
+				"unidades": []obj{dato("ProductoUnidad", obj{
+					"id": uni, "factor": "1", "esBase": true, "unidadMedida": ref1("UnidadMedida", und),
+				})},
+				"promocionVigente": promocionConRegla,
+			}),
+		}},
+		"Promociones_Simular": {
+			obj{"datos": obj{"productoId": prod.ID, "productoUnidadId": uni, "cantidad": "2", "establecimientoId": est}},
+			obj{"simular": dato("Simulacion", obj{
+				"incluyeImpuesto": false, "precioLista": "10", "cantidad": "2", "promocion": promocionConRegla, "descuento": "1",
+				"subtotal": "19", "isc": "0", "tasaIgv": "18", "igv": "3.42", "icbper": "0", "total": "22.42",
+			})},
+		},
 		"Promociones_Listado": {obj{"estado": "ACTIVA"}, obj{
 			"promociones": []obj{dato("Promocion", obj{
 				"id": promo, "nombre": marca, "tipo": "PRODUCTO", "aplicaA": "Papel " + marca,
-				"beneficio":    dato("Beneficio", obj{"tipo": "PORCENTAJE", "valor": "5"}),
+				"beneficio": dato("Beneficio", obj{"tipo": "PORCENTAJE", "valor": "5"}),
+				"regla":     regla, "todosEstablecimientos": false, "establecimientoIds": []string{est},
 				"vigenteDesde": desde, "vigenteHasta": hasta, "estado": "ACTIVA", "version": 1,
 			})},
+			"establecimientos": establecimientos,
 		}},
 	}
 
@@ -160,7 +252,8 @@ func TestE2E_Operaciones(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Las listas sin filtro traen también lo que haya en B.
-	creados := map[string]bool{prod.ID: true, uni: true, cat: true, und: true, est: true, lista: true, promo: true, cli: true}
+	creados := map[string]bool{prod.ID: true, uni: true, cat: true, und: true, mar: true, pre: true, est: true, lista: true,
+		item: true, promo: true, cli: true}
 	for op, hash := range lock.Actual.Operaciones {
 		t.Run(op, func(t *testing.T) {
 			c, ok := casos[op]

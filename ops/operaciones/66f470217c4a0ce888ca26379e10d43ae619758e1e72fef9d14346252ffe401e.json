@@ -1,0 +1,1 @@
+{"version":1,"body":"query Catalogo_UnidadesSunat {\n  unidadesSunat {\n    codigo\n    descripcion\n    __typename\n  }\n}"}

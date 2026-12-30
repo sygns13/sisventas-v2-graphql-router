@@ -1,5 +1,30 @@
 {
   "actual": {
+    "commit": "ba1a2a1fe3edf7059f1b5890adb8ad7060897c96",
+    "operaciones": {
+      "Catalogo_Categorias": "31c90f5dca3fcd5bad0c797742c32a51425355e8c4dba15f524c406947726863",
+      "Catalogo_Listado": "405b2323d9114470ab0a05d3b270f1b58831cfe796f16eeb5622816db9910b2f",
+      "Catalogo_Marcas": "1b3f625f548b403194f2d5f57dd26e04c91541bed75e127cc335ea9482ca655d",
+      "Catalogo_Presentaciones": "22d07a9c39369b007d5a3e0b36790e8b6435b00a84a2a90fd8f305ef69ce457e",
+      "Catalogo_Unidades": "b003d736357c80d9d84c62c52d84ba037784ab9c019769f269c58257c049a00e",
+      "Catalogo_UnidadesSunat": "66f470217c4a0ce888ca26379e10d43ae619758e1e72fef9d14346252ffe401e",
+      "Clientes_Detalle": "16d056eaaf2d7131884bc8ef6326656f9a875db8018959897d7e605dbbbfb693",
+      "Clientes_Listado": "927cc8155a384836705d9a42ba80affaf9480b38fd82d98d59c06b5d771cfe53",
+      "NuevaVenta_BuscarProductos": "735374032b71f0f23e6b9883908993f68a8dc25e76f4b5dc7ff2b9607fb497f0",
+      "Precios_Items": "3c7b5a566c3fcbd2552c0a635e0fbde32d3eceff00340024f36b2ac411e19a9e",
+      "Precios_Listas": "3c06304f2f715bc682b1815c6afd7f0c86271615e8fef61ee12ed82f29b8f4ae",
+      "Precios_Politica": "9303c66fa3fa0cedbd993c47841adad53e45d391a908f69a59808caad4612fad",
+      "Producto_Detalle": "c133e760864e87c40844400fe16ca7db9bde268a9edaeecf9b101d2580c1ab8c",
+      "Producto_Opciones": "84f6f514b3e81f815bcc3e0d21d2a548a48cca416d605442492f3397b81bff86",
+      "Producto_Precios": "27b0db63b68f9c8269d44fef1de4c664785137ba5cb17d0be0610421107ecc0c",
+      "Productos_Buscar": "8b8fba65ada47904f5996448d028dbb92184dbb6d93bd561e0e83d5257c747df",
+      "Productos_Elegido": "ce047526cedff792dc5af8ed107965c16943326b153e672e2bd50a22a38eb96d",
+      "Promociones_Listado": "f8c7a6c9132a047a4801dfb8de263b410b06ca207c7b34e5551f7a39b0330a16",
+      "Promociones_Simular": "a64e3d3a18d2d7f3fde512aa758c326934e477004b675d7630c3aee9b2364470",
+      "Shell_Contexto": "3ae0083bfeac884f86519631100403f226934fc12172eb8d4d2df21717096bb5"
+    }
+  },
+  "anterior": {
     "commit": "4198b8f073dc76aef00f0a1dba0a16275edf4c25",
     "operaciones": {
       "Catalogo_Listado": "4a80acbd1c2b5c5cf3e960c6fac921c4be681d592025c66f1f362f2981411004",
@@ -9,18 +34,6 @@
       "Precios_Listas": "0a9043712badb05e8a2618b9d5a63c50aad2a085a431b53071c4e07aaddb487b",
       "Promociones_Listado": "6357f745ecc0c8dcbfd3477fa486e90b137cdfc0b0664c100616743f910044f3",
       "Shell_Contexto": "3ae0083bfeac884f86519631100403f226934fc12172eb8d4d2df21717096bb5"
-    }
-  },
-  "anterior": {
-    "commit": "f5df317f79e728f019f6a4f8c79dbb1474d836ed",
-    "operaciones": {
-      "Catalogo_Listado": "4a80acbd1c2b5c5cf3e960c6fac921c4be681d592025c66f1f362f2981411004",
-      "Clientes_Detalle": "16d056eaaf2d7131884bc8ef6326656f9a875db8018959897d7e605dbbbfb693",
-      "Clientes_Listado": "927cc8155a384836705d9a42ba80affaf9480b38fd82d98d59c06b5d771cfe53",
-      "NuevaVenta_BuscarProductos": "735374032b71f0f23e6b9883908993f68a8dc25e76f4b5dc7ff2b9607fb497f0",
-      "Precios_Listas": "0a9043712badb05e8a2618b9d5a63c50aad2a085a431b53071c4e07aaddb487b",
-      "Promociones_Listado": "6357f745ecc0c8dcbfd3477fa486e90b137cdfc0b0664c100616743f910044f3",
-      "Shell_EmpresaActual": "e0ef0ed5b139baed443d2b465ec8c82374652587813c7edf164c1f7233c193c1"
     }
   }
 }

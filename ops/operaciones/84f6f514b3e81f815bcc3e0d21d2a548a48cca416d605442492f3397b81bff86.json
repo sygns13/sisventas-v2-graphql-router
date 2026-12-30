@@ -1,0 +1,1 @@
+{"version":1,"body":"query Producto_Opciones {\n  afectacionesIgv {\n    codigo\n    descripcion\n    gratuita\n    __typename\n  }\n  tasasImpuesto {\n    id\n    codigoTributo\n    nombre\n    __typename\n  }\n  listasPrecios(activo: true) {\n    id\n    nombre\n    incluyeImpuesto\n    predeterminada\n    __typename\n  }\n}"}

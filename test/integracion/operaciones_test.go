@@ -278,7 +278,23 @@ func (s *simulado) variables(op *ast.OperationDefinition) map[string]any {
 	defer s.mu.Unlock()
 	out := map[string]any{}
 	for _, v := range op.VariableDefinitions {
-		out[v.Variable] = s.valor(v.Type, nil)
+		out[v.Variable] = s.entrada(v.Type)
+	}
+	return out
+}
+
+// entrada: como valor, pero un input lleva todos sus campos.
+func (s *simulado) entrada(t *ast.Type) any {
+	if t.Elem != nil {
+		return []any{s.entrada(t.Elem)}
+	}
+	def := s.esquema.Types[t.NamedType]
+	if def.Kind != ast.InputObject {
+		return s.valor(t, nil)
+	}
+	out := map[string]any{}
+	for _, f := range def.Fields {
+		out[f.Name] = s.entrada(f.Type)
 	}
 	return out
 }

@@ -1,0 +1,1 @@
+{"version":1,"body":"query Promociones_Simular($datos: SimulacionDatos!) {\n  simular(datos: $datos) {\n    incluyeImpuesto\n    precioLista\n    cantidad\n    promocion {\n      id\n      nombre\n      tipo\n      regla\n      __typename\n    }\n    descuento\n    subtotal\n    isc\n    tasaIgv\n    igv\n    icbper\n    total\n    __typename\n  }\n}"}
