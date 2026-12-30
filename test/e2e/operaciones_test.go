@@ -90,10 +90,12 @@ func TestE2E_Operaciones(t *testing.T) {
 		modulos { inventario caja compras promociones facturacionElectronica __typename }
 		misEstablecimientos { id nombre codigo esPuntoVenta esAlmacen __typename } }`, nil, &emp)
 	// Datos de referencia y la política de B: se comparan con la misma lectura sin persistir.
-	var ref struct{ AfectacionesIgv, UnidadesSunat, PoliticaDescuento []obj }
+	var ref struct{ AfectacionesIgv, UnidadesSunat, PoliticaDescuento, TiposDocumentoIdentidad []obj }
 	b.leer(t, `{ afectacionesIgv { codigo descripcion gratuita __typename } unidadesSunat { codigo descripcion __typename }
-		politicaDescuento { rol topePorcentaje __typename } }`, nil, &ref)
-	if len(ref.AfectacionesIgv) == 0 || len(ref.UnidadesSunat) == 0 || len(ref.PoliticaDescuento) == 0 {
+		politicaDescuento { rol topePorcentaje __typename }
+		tiposDocumentoIdentidad { codigo abreviatura descripcion longitudMin longitudMax soloDigitos __typename } }`, nil, &ref)
+	if len(ref.AfectacionesIgv) == 0 || len(ref.UnidadesSunat) == 0 || len(ref.PoliticaDescuento) == 0 ||
+		len(ref.TiposDocumentoIdentidad) == 0 {
 		t.Fatalf("faltan datos de referencia: %+v", ref)
 	}
 
@@ -154,6 +156,7 @@ func TestE2E_Operaciones(t *testing.T) {
 				"activo": true, "version": 1,
 			}),
 		}},
+		"Clientes_TiposDocumento": {nil, obj{"tiposDocumentoIdentidad": ref.TiposDocumentoIdentidad}},
 		"Precios_Listas": {nil, obj{
 			"listasPrecios": []obj{dato("ListaPrecios", obj{
 				"id": lista, "nombre": marca, "moneda": "PEN", "incluyeImpuesto": false, "predeterminada": false,

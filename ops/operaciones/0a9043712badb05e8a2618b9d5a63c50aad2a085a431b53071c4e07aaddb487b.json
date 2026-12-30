@@ -1,1 +1,0 @@
-{"version":1,"body":"query Precios_Listas($activo: Boolean) {\n  listasPrecios(activo: $activo) {\n    id\n    nombre\n    moneda\n    incluyeImpuesto\n    predeterminada\n    vigenteDesde\n    vigenteHasta\n    establecimientoIds\n    activo\n    version\n    __typename\n  }\n  establecimientos {\n    id\n    nombre\n    __typename\n  }\n}"}
