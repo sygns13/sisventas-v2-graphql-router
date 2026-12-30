@@ -1,0 +1,1 @@
+{"version":1,"body":"query Clientes_TiposDocumento {\n  tiposDocumentoIdentidad {\n    codigo\n    abreviatura\n    descripcion\n    longitudMin\n    longitudMax\n    soloDigitos\n    __typename\n  }\n}"}
