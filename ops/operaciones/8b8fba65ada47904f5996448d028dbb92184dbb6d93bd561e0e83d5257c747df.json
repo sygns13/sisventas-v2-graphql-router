@@ -1,0 +1,1 @@
+{"version":1,"body":"query Productos_Buscar($buscar: String, $tamano: Int = 20) {\n  productos(buscar: $buscar, tamano: $tamano) {\n    items {\n      id\n      codigo\n      nombre\n      __typename\n    }\n    __typename\n  }\n}"}

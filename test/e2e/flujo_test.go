@@ -51,6 +51,8 @@ func limpiar(t *testing.T) {
 			"DELETE FROM productos WHERE tenant_id = $2 AND starts_with(codigo, $1)",
 			"DELETE FROM unidades_medida WHERE tenant_id = $2 AND starts_with(nombre, $1)",
 			"DELETE FROM categorias WHERE tenant_id = $2 AND starts_with(nombre, $1)",
+			"DELETE FROM marcas WHERE tenant_id = $2 AND starts_with(nombre, $1)",
+			"DELETE FROM presentaciones WHERE tenant_id = $2 AND starts_with(nombre, $1)",
 		},
 	} {
 		enB(t, svc, "owner", func(ctx context.Context, tx pgx.Tx) error {

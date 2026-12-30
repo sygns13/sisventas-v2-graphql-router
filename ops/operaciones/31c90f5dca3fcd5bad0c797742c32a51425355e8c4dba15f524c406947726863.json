@@ -1,0 +1,1 @@
+{"version":1,"body":"query Catalogo_Categorias($buscar: String, $activo: Boolean, $pagina: Int = 0, $tamano: Int = 20) {\n  maestros: categorias(\n    buscar: $buscar\n    activo: $activo\n    pagina: $pagina\n    tamano: $tamano\n  ) {\n    total\n    items {\n      id\n      nombre\n      activo\n      version\n      __typename\n    }\n    __typename\n  }\n}"}

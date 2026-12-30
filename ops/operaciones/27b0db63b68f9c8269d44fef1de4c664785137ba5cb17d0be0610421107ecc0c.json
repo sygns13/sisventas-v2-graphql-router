@@ -1,0 +1,1 @@
+{"version":1,"body":"query Producto_Precios($id: ID!, $listaId: ID!) {\n  producto(id: $id) {\n    id\n    unidades {\n      id\n      precio(listaId: $listaId) {\n        valorUnitario\n        precioConImpuesto\n        derivado\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n}"}

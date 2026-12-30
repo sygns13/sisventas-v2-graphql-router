@@ -1,0 +1,1 @@
+{"version":1,"body":"query Precios_Politica {\n  politicaDescuento {\n    rol\n    topePorcentaje\n    __typename\n  }\n}"}
