@@ -50,7 +50,7 @@ func TestE2E_VentaResultado(t *testing.T) {
 	c := clienteHTTP(t)
 	issuer := "https://auth." + dominio(t) + "/realms/sisventas"
 	idp := kc.Nuevo(t, issuer, c)
-	base := routerConSuscripciones(t, issuer, "http://keycloak:8080/realms/sisventas/protocol/openid-connect/certs")
+	base := routerDePrueba(t, supergrafoVentas(t), issuer, "http://keycloak:8080/realms/sisventas/protocol/openid-connect/certs")
 	a := sesion{base: base, c: c, tok: idp.Token(t, kc.VendA)}
 	b := a
 	b.tok = idp.Token(t, kc.AdminB)
@@ -95,7 +95,7 @@ func TestE2E_TokenVencido(t *testing.T) {
 		t.Fatal(err)
 	}
 	jwks := enElHost(t, httputil.NewSingleHostReverseProxy(destino)) + strings.TrimPrefix(idp.JWKSURL(), idp.URL())
-	s := sesion{base: routerConSuscripciones(t, idp.Issuer, jwks), c: clienteHTTP(t)}
+	s := sesion{base: routerDePrueba(t, supergrafoVentas(t), idp.Issuer, jwks), c: clienteHTTP(t)}
 
 	exp := time.Now().Add(4 * time.Second).Truncate(time.Second)
 	s.tok = idp.Firmar(idp.Usuario(kc.TenantA, "vendedor").Vence(exp))
@@ -214,15 +214,20 @@ func subgrafoVentas(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(obj{"data": obj{"_entities": ents}})
 }
 
-// routerConSuscripciones levanta otra copia de la imagen, con el supergrafo de prueba, detrás del mismo Traefik.
-func routerConSuscripciones(t *testing.T, issuer, jwks string) string {
+// supergrafoVentas es el de ../suscripciones, con el subgrafo de la prueba.
+func supergrafoVentas(t *testing.T) []byte {
 	t.Helper()
-	const nombre = "sv-graphql-router-ws-e2e"
 	b, err := os.ReadFile("../suscripciones/supergrafo.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b = []byte(strings.ReplaceAll(string(b), "http://ventas:8080", enElHost(t, http.HandlerFunc(subgrafoVentas))))
+	return []byte(strings.ReplaceAll(string(b), "http://ventas:8080", enElHost(t, http.HandlerFunc(subgrafoVentas))))
+}
+
+// routerDePrueba levanta otra copia de la imagen, con el supergrafo b, detrás del mismo Traefik. Sirve solo /graphql/ws.
+func routerDePrueba(t *testing.T, b []byte, issuer, jwks string) string {
+	t.Helper()
+	const nombre = "sv-graphql-router-ws-e2e"
 	dir := t.TempDir()
 	// Legible por el usuario del contenedor (65532).
 	if err := errors.Join(os.Chmod(dir, 0o755), //nolint:gosec // G302
@@ -315,6 +320,11 @@ func productorVentas(t *testing.T) func(tid uuid.UUID, ventas ...uuid.UUID) {
 // suscrito mira en el monitor de NATS: graphql-transport-ws no confirma la suscripción.
 func suscrito(t *testing.T, tid, venta uuid.UUID) bool {
 	t.Helper()
+	return escucha(t, fmt.Sprintf("ui.%s.ventas.resultado.%s", tid, venta))
+}
+
+func escucha(t *testing.T, subject string) bool {
+	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
 		"http://"+net.JoinHostPort("127.0.0.1", env(t, "SV_NATS_MON", "58222"))+"/connz?subs=1&limit=1000", nil)
 	if err != nil {
@@ -336,7 +346,7 @@ func suscrito(t *testing.T, tid, venta uuid.UUID) bool {
 	return slices.ContainsFunc(z.Connections, func(c struct {
 		Subs []string `json:"subscriptions_list"`
 	}) bool {
-		return slices.Contains(c.Subs, fmt.Sprintf("ui.%s.ventas.resultado.%s", tid, venta))
+		return slices.Contains(c.Subs, subject)
 	})
 }
 
@@ -361,14 +371,16 @@ func abrirWS(t *testing.T, s sesion) *websocket.Conn {
 	return c
 }
 
-// abrirSuscripcion entrega cada mensaje que llegue, su tipo y su payload, hasta que se cierre la conexión.
 func abrirSuscripcion(t *testing.T, s sesion, venta uuid.UUID) <-chan string {
 	t.Helper()
+	return suscribir(t, s, `subscription Venta_Resultado($v: ID!) { ventaResultado(ventaId: $v) { id estado tenantVisto } }`, obj{"v": venta})
+}
+
+// suscribir entrega cada mensaje que llegue, su tipo y su payload, hasta que se cierre la conexión.
+func suscribir(t *testing.T, s sesion, consulta string, vars obj) <-chan string {
+	t.Helper()
 	c := abrirWS(t, s)
-	if err := wsjson.Write(t.Context(), c, obj{"id": "1", "type": "subscribe", "payload": obj{
-		"query":     `subscription Venta_Resultado($v: ID!) { ventaResultado(ventaId: $v) { id estado tenantVisto } }`,
-		"variables": obj{"v": venta},
-	}}); err != nil {
+	if err := wsjson.Write(t.Context(), c, obj{"id": "1", "type": "subscribe", "payload": obj{"query": consulta, "variables": vars}}); err != nil {
 		t.Fatal(err)
 	}
 	ch := make(chan string, 1000)
