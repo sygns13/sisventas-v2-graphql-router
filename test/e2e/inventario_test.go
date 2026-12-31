@@ -4,6 +4,7 @@ package e2e_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -109,25 +110,40 @@ func TestE2E_StockActualizado(t *testing.T) {
 	}
 }
 
-// encenderInventario deja ACTIVO el inventario de B, lo restaura al terminar y devuelve un establecimiento activo.
-func encenderInventario(t *testing.T) (est string) {
+// estInventario: establecimiento de B que solo existe en la réplica de Inventario mientras dura la prueba.
+const estInventario = "01938f00-0000-7000-8000-0000000e2e07"
+
+// encenderInventario deja ACTIVO el inventario de B, con un establecimiento, y al terminar deja todo como estaba. En un stack
+// limpio (la CI), B solo existe en el IdP: Inventario no tiene su estado ni establecimientos.
+func encenderInventario(t *testing.T) string {
 	t.Helper()
 	var on bool
 	var estado string
-	enB(t, "inventario", "app", func(ctx context.Context, tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, "SELECT modulo_on, estado FROM estado_tenant").Scan(&on, &estado); err != nil {
+	enB(t, "inventario", "owner", func(ctx context.Context, tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, "SELECT modulo_on, estado FROM estado_tenant WHERE tenant_id = $1", kc.TenantB).Scan(&on, &estado)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "UPDATE estado_tenant SET modulo_on = true, estado = 'ACTIVO'"); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO estado_tenant (tenant_id, modulo_on, estado, modulo_version) VALUES ($1, true, 'ACTIVO', 1)
+			ON CONFLICT (tenant_id) DO UPDATE SET modulo_on = true, estado = 'ACTIVO'`, kc.TenantB); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, "SELECT id::text FROM r_establecimientos WHERE activo ORDER BY id LIMIT 1").Scan(&est)
+		_, err = tx.Exec(ctx, `INSERT INTO r_establecimientos (tenant_id, id, codigo, codigo_sunat, nombre, direccion, ubigeo, es_almacen, activo, version)
+			VALUES ($1, $2, 'E2E-INV', '0000', 'E2E inventario', 'Av. Prueba 1', '150101', true, true, 1) ON CONFLICT DO NOTHING`, kc.TenantB, estInventario)
+		return err
 	})
 	t.Cleanup(func() {
-		enB(t, "inventario", "app", func(ctx context.Context, tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, "UPDATE estado_tenant SET modulo_on = $1, estado = $2", on, estado)
+		enB(t, "inventario", "owner", func(ctx context.Context, tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, "DELETE FROM r_establecimientos WHERE tenant_id = $1 AND id = $2", kc.TenantB, estInventario); err != nil {
+				return err
+			}
+			if estado == "" { // no existía
+				_, err := tx.Exec(ctx, "DELETE FROM estado_tenant WHERE tenant_id = $1", kc.TenantB)
+				return err
+			}
+			_, err := tx.Exec(ctx, "UPDATE estado_tenant SET modulo_on = $2, estado = $3 WHERE tenant_id = $1", kc.TenantB, on, estado)
 			return err
 		})
 	})
-	return est
+	return estInventario
 }
