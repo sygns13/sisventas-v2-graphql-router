@@ -4,6 +4,7 @@ package e2e_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -19,8 +20,8 @@ import (
 )
 
 // stockActualizado de punta a punta (07-inventario T8, INV-NF4): movimiento por REST → outbox de inventario → NATS →
-// router → Traefik → navegador, en menos de 2 s y solo para su empresa. El aviso trae la clave; los datos se vuelven a leer
-// con productos { existencias }, que compone catalogo e inventario.
+// router → Traefik → navegador, en menos de 2 s y solo para su empresa. El aviso trae la clave; la pantalla vuelve a leer con
+// la búsqueda de Nueva venta, que compone catalogo, precios e inventario en una petición (13-graphql-lectura T6).
 //
 // Usa el router del stack. Con SV_E2E_SUPERGRAFO=<supergrafo.json>, una copia con ese supergrafo (para probar una versión de
 // contratos antes de publicarla). La semilla tiene el módulo apagado en B: se enciende en la base mientras dura la prueba.
@@ -31,6 +32,8 @@ func TestE2E_StockActualizado(t *testing.T) {
 	issuer := "https://auth." + dominio(t) + "/realms/sisventas"
 	idp := kc.Nuevo(t, issuer, b.c)
 	b.tok = idp.Token(t, kc.AdminB)
+	hoy := time.Now().In(time.FixedZone("America/Lima", -5*60*60)).Format(time.DateOnly)
+	prepararB(t, b, hoy)
 	ws := b
 	if ruta := os.Getenv("SV_E2E_SUPERGRAFO"); ruta != "" {
 		sup, err := os.ReadFile(ruta) //nolint:gosec // G304: lo elige quien corre la prueba
@@ -53,9 +56,14 @@ func TestE2E_StockActualizado(t *testing.T) {
 		"codigo": marca, "nombre": "Tinta " + marca, "categoriaId": cat, "afectacionIgv": "10",
 		"unidades": []obj{{"unidadMedidaId": und, "factor": "1", "esBase": true}},
 	}, http.StatusCreated, &prod)
-	esperar(t, "el producto en la réplica de inventario", 20*time.Second, func() bool {
-		return existe(t, "inventario", "SELECT EXISTS (SELECT 1 FROM r_productos WHERE id = $1)", prod.ID)
+	esperar(t, "el producto en las réplicas de inventario y precios", 20*time.Second, func() bool {
+		const replica = "SELECT EXISTS (SELECT 1 FROM r_productos WHERE id = $1)"
+		return existe(t, "inventario", replica, prod.ID) && existe(t, "precios", replica, prod.ID)
 	})
+	lista := b.crear(t, "/precios/listas", obj{"nombre": marca, "vigenteDesde": hoy})
+	b.api(t, http.MethodPut, "/precios/listas/"+lista+"/items", obj{
+		"items": []obj{{"productoId": prod.ID, "productoUnidadId": prod.Unidades[0].ID, "valor": "10"}},
+	}, http.StatusOK, nil)
 	est := encenderInventario(t)
 
 	const aviso = `subscription Inventario_Stock($e: ID!) { stockActualizado(establecimientoId: $e) { establecimiento { id } } }`
@@ -87,22 +95,44 @@ func TestE2E_StockActualizado(t *testing.T) {
 			t.Fatal("no llegó el aviso")
 		}
 	}
+	// Lo que hace la pantalla al recibir el aviso. Por WebSocket: a la copia de prueba, Traefik solo le lleva esa ruta.
+	consulta := consultaNuevaVenta(t)
+	leer := func(disponible, estado string) {
+		t.Helper()
+		select {
+		case m := <-suscribir(t, ws, consulta, obj{"buscar": marca, "establecimientoId": est, "listaId": lista}):
+			var r struct {
+				Data struct {
+					Productos struct {
+						Items []struct {
+							ID       string
+							Unidades []struct {
+								Precio *struct{ ValorUnitario, PrecioConImpuesto string }
+							}
+							Existencias *struct{ DisponibleBase, Estado string }
+						}
+					}
+				}
+			}
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(m, "next")), &r); err != nil || len(r.Data.Productos.Items) != 1 {
+				t.Fatalf("búsqueda de Nueva venta: %v: %s", err, m)
+			}
+			p := r.Data.Productos.Items[0]
+			if p.ID != prod.ID || len(p.Unidades) != 1 || p.Unidades[0].Precio == nil || p.Existencias == nil ||
+				p.Unidades[0].Precio.ValorUnitario != "10" || p.Unidades[0].Precio.PrecioConImpuesto != "11.8" ||
+				p.Existencias.DisponibleBase != disponible || p.Existencias.Estado != estado {
+				t.Errorf("recibió %s\nse esperaba precio 10 / 11.8, disponible %s y estado %s", m, disponible, estado)
+			}
+		case <-time.After(10 * time.Second):
+			t.Error("la búsqueda de Nueva venta no respondió")
+		}
+	}
 	mover("INGRESO_LIBRE", "STOCK_INICIAL")
 	recibir()
-
-	// Lo que hace la pantalla al recibirlo. En la copia de prueba, por WebSocket: Traefik solo le lleva esa ruta.
-	const buscar = `query Venta_Stock($q: String!, $e: ID!) { productos(buscar: $q) { items { id existencias(establecimientoId: $e) { establecimiento { id } disponibleBase estado } } } }`
-	select {
-	case m := <-suscribir(t, ws, buscar, obj{"q": marca, "e": est}):
-		if want := fmt.Sprintf(`next{"data":{"productos":{"items":[{"id":%q,"existencias":{"establecimiento":{"id":%q},"disponibleBase":"7","estado":"OK"}}]}}}`, prod.ID, est); m != want {
-			t.Errorf("búsqueda con existencias:\nrecibió %s\nse esperaba %s", m, want)
-		}
-	case <-time.After(10 * time.Second):
-		t.Error("la búsqueda con existencias no respondió")
-	}
-
+	leer("7", "OK")
 	mover("RETIRO", "MERMA")
 	recibir()
+	leer("0", "AGOTADO")
 	select {
 	case m := <-ajeno:
 		t.Errorf("el aviso de B llegó a A: %s", m)
