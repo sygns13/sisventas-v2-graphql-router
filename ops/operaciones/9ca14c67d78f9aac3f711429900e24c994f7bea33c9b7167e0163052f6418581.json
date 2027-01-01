@@ -1,0 +1,1 @@
+{"version":1,"body":"subscription Inventario_Stock($establecimientoId: ID!) {\n  stockActualizado(establecimientoId: $establecimientoId) {\n    establecimientoId\n    __typename\n  }\n}"}

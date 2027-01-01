@@ -1,0 +1,1 @@
+{"version":1,"body":"query Inventario_Contexto {\n  estadoInventario\n  establecimientos {\n    id\n    nombre\n    activo\n    __typename\n  }\n}"}

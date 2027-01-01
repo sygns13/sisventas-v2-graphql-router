@@ -39,7 +39,7 @@ Router GraphQL federado de solo lectura (Cosmo Router, modo archivo, sin control
 
 ## Convenciones
 
-- **Operación nueva o cambiada**: el `.graphql` va en `frontend`; aquí, `operaciones:actualizar` y su caso en `TestE2E_Operaciones` (sin caso, falla). `TestOperaciones` comprueba cada una sin Docker: válida contra el supergrafo, dentro de los límites y con las mismas peticiones a subgrafos con 1 fila que con 20 (GQL-R2).
+- **Operación nueva o cambiada**: el `.graphql` va en `frontend`; aquí, `operaciones:actualizar` y su caso en `TestE2E_Operaciones` (sin caso, falla; una suscripción se prueba por WebSocket, como `Inventario_Stock`). `TestOperaciones` comprueba cada una sin Docker: válida contra el supergrafo, dentro de los límites y con las mismas peticiones a subgrafos con 1 fila que con 20 (GQL-R2).
 - **`REF` es un commit de `master` de `frontend`** (o de una rama que se fusionará con *merge commit*: con *squash* desaparece). `operaciones.lock` conserva también el manifiesto anterior, que usa el SPA desplegado hasta que se despliega el nuevo: **primero el router, después el SPA**. Si el router se actualizó varias veces entre dos despliegues del SPA, `DESPLEGADO=<commit>` fija cuál conservar.
 - **Cosmo sale de un *fork*** (`replace` en `go.mod` → `sygns13/sisventas-v2-cosmo`, tag `router/v0.386.0-sv.1`): una línea sobre 0.386.0 para no perder ráfagas de NATS (`docs/cosmo.md` §8, R550). Al subir de versión: si trae el arreglo (issue 3706), quitar el `replace`; si no, rehacer la rama `sv/<versión>` y su tag. `TestSuscripcionRafaga` avisa si falta.
 - **Subir Cosmo** = correr `task test`, `task e2e` y revisar `docs/cosmo.md` §7 (`SubscriptionOnCreate` es EXPERIMENTAL).

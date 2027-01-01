@@ -379,8 +379,13 @@ func abrirSuscripcion(t *testing.T, s sesion, venta uuid.UUID) <-chan string {
 // suscribir entrega cada mensaje que llegue, su tipo y su payload, hasta que se cierre la conexión.
 func suscribir(t *testing.T, s sesion, consulta string, vars obj) <-chan string {
 	t.Helper()
+	return suscribirCon(t, s, obj{"query": consulta, "variables": vars})
+}
+
+func suscribirCon(t *testing.T, s sesion, payload obj) <-chan string {
+	t.Helper()
 	c := abrirWS(t, s)
-	if err := wsjson.Write(t.Context(), c, obj{"id": "1", "type": "subscribe", "payload": obj{"query": consulta, "variables": vars}}); err != nil {
+	if err := wsjson.Write(t.Context(), c, obj{"id": "1", "type": "subscribe", "payload": payload}); err != nil {
 		t.Fatal(err)
 	}
 	ch := make(chan string, 1000)
