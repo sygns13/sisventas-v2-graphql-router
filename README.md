@@ -23,4 +23,5 @@ La imagen arranca **cerrada** (producción): solo operaciones persistidas y sin 
 - T1 (spike): `spike/` y `docs/cosmo.md`. No es código de producción.
 - T3: router, autenticación, límites y observabilidad.
 - T4: suscripciones por NATS, aisladas por tenant.
-- T5: operaciones persistidas de `frontend`, fijadas en `operaciones.lock`. Pendiente: rendimiento y cierre (T6).
+- T5: operaciones persistidas de `frontend`, fijadas en `operaciones.lock`.
+- T6: rendimiento medido (`docs/rendimiento.md`), e2e de la pantalla compuesta con suscripción y `RUNBOOK.md`.
