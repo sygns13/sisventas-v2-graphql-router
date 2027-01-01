@@ -1,9 +1,9 @@
 {
   "actual": {
-    "commit": "a8b0f5b58e48cfac6c563b2f6655089219475f75",
+    "commit": "0d25f7c07a1019083003fc9161abd4b1424edc4f",
     "operaciones": {
       "Catalogo_Categorias": "31c90f5dca3fcd5bad0c797742c32a51425355e8c4dba15f524c406947726863",
-      "Catalogo_Listado": "405b2323d9114470ab0a05d3b270f1b58831cfe796f16eeb5622816db9910b2f",
+      "Catalogo_Listado": "cf3f27f3f8cc4add84ee2d5d293af5aa00a240b1f6f711b17ae3d3d9dcaba9f2",
       "Catalogo_Marcas": "1b3f625f548b403194f2d5f57dd26e04c91541bed75e127cc335ea9482ca655d",
       "Catalogo_Presentaciones": "22d07a9c39369b007d5a3e0b36790e8b6435b00a84a2a90fd8f305ef69ce457e",
       "Catalogo_Unidades": "b003d736357c80d9d84c62c52d84ba037784ab9c019769f269c58257c049a00e",
@@ -11,6 +11,15 @@
       "Clientes_Detalle": "16d056eaaf2d7131884bc8ef6326656f9a875db8018959897d7e605dbbbfb693",
       "Clientes_Listado": "927cc8155a384836705d9a42ba80affaf9480b38fd82d98d59c06b5d771cfe53",
       "Clientes_TiposDocumento": "8e83895ce9fc84a6c32d6c2078c92f46c690b870f513e7838fbeeb3a095d12b8",
+      "Inventario_Conteo": "2665fb089fea8d59f880c85100356f469667e06892232ac9590d82e271e8dbf0",
+      "Inventario_Contexto": "dbe5d107e8a933035c207a7c245bc212a437051eae9e7892efcef05f5cf93950",
+      "Inventario_Hoy": "c79d112b4c9169ac752db47718810eb8ceeea2ff1f32d4bd37f93236f801c811",
+      "Inventario_Kardex": "b17a8ecd00d440bafdfb3bf286b80f70eb69bbadc418dde4214162d274a76f4d",
+      "Inventario_Listado": "f1a23b5d1b9a070e7cbfd69dd465d0ed77c69bbd8bac7ab48c7dd5647a6bac01",
+      "Inventario_Lotes": "9f41413d2077706a758b43c7060b6ae29273ea58b29b38945fc74d2b1946cf30",
+      "Inventario_Producto": "b93c029b64cc8e39173ee39c7990a1fd0a76878aa03435f6ad31782e8ad2e30f",
+      "Inventario_Stock": "9ca14c67d78f9aac3f711429900e24c994f7bea33c9b7167e0163052f6418581",
+      "Inventario_Transferencias": "48d19598ee59d3f2c75cc2dac50216fad3fd37b804d8e8af65a4c130860660a8",
       "NuevaVenta_BuscarProductos": "735374032b71f0f23e6b9883908993f68a8dc25e76f4b5dc7ff2b9607fb497f0",
       "Precios_Items": "3c7b5a566c3fcbd2552c0a635e0fbde32d3eceff00340024f36b2ac411e19a9e",
       "Precios_Listas": "3c06304f2f715bc682b1815c6afd7f0c86271615e8fef61ee12ed82f29b8f4ae",
@@ -26,7 +35,7 @@
     }
   },
   "anterior": {
-    "commit": "ba1a2a1fe3edf7059f1b5890adb8ad7060897c96",
+    "commit": "a8b0f5b58e48cfac6c563b2f6655089219475f75",
     "operaciones": {
       "Catalogo_Categorias": "31c90f5dca3fcd5bad0c797742c32a51425355e8c4dba15f524c406947726863",
       "Catalogo_Listado": "405b2323d9114470ab0a05d3b270f1b58831cfe796f16eeb5622816db9910b2f",
@@ -36,6 +45,7 @@
       "Catalogo_UnidadesSunat": "66f470217c4a0ce888ca26379e10d43ae619758e1e72fef9d14346252ffe401e",
       "Clientes_Detalle": "16d056eaaf2d7131884bc8ef6326656f9a875db8018959897d7e605dbbbfb693",
       "Clientes_Listado": "927cc8155a384836705d9a42ba80affaf9480b38fd82d98d59c06b5d771cfe53",
+      "Clientes_TiposDocumento": "8e83895ce9fc84a6c32d6c2078c92f46c690b870f513e7838fbeeb3a095d12b8",
       "NuevaVenta_BuscarProductos": "735374032b71f0f23e6b9883908993f68a8dc25e76f4b5dc7ff2b9607fb497f0",
       "Precios_Items": "3c7b5a566c3fcbd2552c0a635e0fbde32d3eceff00340024f36b2ac411e19a9e",
       "Precios_Listas": "3c06304f2f715bc682b1815c6afd7f0c86271615e8fef61ee12ed82f29b8f4ae",

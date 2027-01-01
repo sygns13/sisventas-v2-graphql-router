@@ -48,7 +48,8 @@ func TestE2E_Operaciones(t *testing.T) {
 	}
 	b.api(t, http.MethodPost, "/catalogo/productos", obj{
 		"codigo": marca, "nombre": "Papel " + marca, "categoriaId": cat, "marcaId": mar, "presentacionId": pre, "afectacionIgv": "10",
-		"unidades": []obj{{"unidadMedidaId": und, "factor": "1", "esBase": true}},
+		"controlaLotes": true,
+		"unidades":      []obj{{"unidadMedidaId": und, "factor": "1", "esBase": true}},
 	}, http.StatusCreated, &prod)
 	uni := prod.Unidades[0].ID
 	esperar(t, "el producto y el establecimiento en las réplicas de precios", 20*time.Second, func() bool {
@@ -85,6 +86,8 @@ func TestE2E_Operaciones(t *testing.T) {
 		"tipoDocumento": "1", "numeroDocumento": dni, "nombre": marca, "direccion": "Jr. E2E 2",
 		"ubigeo": "150101", "correos": []string{"cliente@e2e.test"}, "telefono": "999999999",
 	})
+	inv := moverInventario(t, b, est, prod.ID, uni, marca)
+	defer inv.vaciar()
 	var emp obj
 	b.leer(t, `{ empresaActual { id ruc razonSocial __typename }
 		modulos { inventario caja compras promociones facturacionElectronica __typename }
@@ -115,7 +118,7 @@ func TestE2E_Operaciones(t *testing.T) {
 	establecimientos := []obj{dato("Establecimiento", obj{"id": est, "nombre": "Tienda " + marca, "activo": true})}
 	casos := map[string]struct{ vars, data obj }{
 		"Shell_Contexto": {nil, emp},
-		"Catalogo_Listado": {obj{"buscar": marca, "establecimientoId": est}, obj{
+		"Catalogo_Listado": {obj{"buscar": marca, "establecimientoId": est, "almacenId": est, "conStock": true}, obj{
 			"productos": dato("ProductoPagina", obj{"total": 1, "pagina": 0, "tamano": 20, "items": []obj{dato("Producto", obj{
 				"id": prod.ID, "codigo": marca, "nombre": "Papel " + marca, "activo": true, "codigoProductoSunat": nil,
 				"categoria":     dato("Categoria", obj{"id": cat, "nombre": marca}),
@@ -125,7 +128,7 @@ func TestE2E_Operaciones(t *testing.T) {
 						"lista": dato("ListaPrecios", obj{"id": lista, "incluyeImpuesto": false})}),
 					"unidadMedida": dato("UnidadMedida", obj{"id": und, "nombre": marca, "abreviatura": "O" + sufijo, "codigoSunat": "BX"}),
 				}),
-				"promocionVigente": promocion,
+				"promocionVigente": promocion, "existencias": dato("Existencias", obj{"disponibleBase": "5"}),
 			})}}),
 			"categorias": dato("CategoriaPagina", obj{"items": []obj{dato("Categoria", obj{"id": cat, "nombre": marca})}}),
 		}},
@@ -186,7 +189,7 @@ func TestE2E_Operaciones(t *testing.T) {
 				"id": prod.ID, "codigo": marca, "nombre": "Papel " + marca, "descripcion": nil,
 				"categoria": ref1("Categoria", cat), "marca": ref1("Marca", mar), "presentacion": ref1("Presentacion", pre),
 				"afectacionIgv": dato("AfectacionIgv", obj{"codigo": "10"}), "codigoTasa": nil, "icbper": false, "isc": nil,
-				"codigoProductoSunat": nil, "controlaLotes": false, "stockMinimo": nil, "ubicacion": nil,
+				"codigoProductoSunat": nil, "controlaLotes": true, "stockMinimo": nil, "ubicacion": nil,
 				"activo": true, "version": 1,
 				"unidades": []obj{dato("ProductoUnidad", obj{
 					"id": uni, "factor": "1", "esBase": true, "codigoBarras": nil, "unidadMedida": ref1("UnidadMedida", und),
@@ -233,6 +236,73 @@ func TestE2E_Operaciones(t *testing.T) {
 			})},
 			"establecimientos": establecimientos,
 		}},
+		"Inventario_Contexto": {nil, obj{"estadoInventario": "ACTIVO", "establecimientos": establecimientos}},
+		"Inventario_Listado": {obj{"establecimientoId": est, "buscar": marca}, obj{
+			"inventario": dato("ExistenciasPagina", obj{"total": 1, "items": []obj{dato("Existencias", obj{
+				"producto":       dato("Producto", obj{"id": prod.ID, "codigo": marca, "nombre": "Papel " + marca}),
+				"disponibleBase": "5", "reservadoBase": "0", "minimo": nil, "estado": "OK",
+			})}}),
+			"conteosPorEstado": inv.conteos,
+			"categorias":       dato("CategoriaPagina", obj{"items": []obj{ref1("Categoria", cat)}}),
+			"marcas":           dato("MarcaPagina", obj{"items": []obj{ref1("Marca", mar)}}),
+		}},
+		"Inventario_Hoy": {obj{"establecimientoId": est}, obj{
+			"movimientosHoy": dato("DocumentoMovimientoPagina", obj{"total": 2, "items": []obj{
+				dato("DocumentoMovimiento", obj{
+					"id": inv.traslado.ID, "tipo": "TRANSFERENCIA", "motivoCodigo": nil, "referencia": nil, "creadoEn": inv.traslado.CreadoEn,
+					"establecimiento":        inv.origen,
+					"establecimientoDestino": inv.destino,
+					"movimientos": []obj{
+						inv.movimiento(0, obj{"establecimiento": dato("Establecimiento", obj{"id": est})}),
+						inv.movimiento(1, obj{"establecimiento": dato("Establecimiento", obj{"id": inv.destino["id"]})}),
+					},
+				}),
+				dato("DocumentoMovimiento", obj{
+					"id": inv.ingreso.ID, "tipo": "INGRESO_LIBRE", "motivoCodigo": "STOCK_INICIAL", "referencia": nil, "creadoEn": inv.ingreso.CreadoEn,
+					"establecimiento":        inv.origen,
+					"establecimientoDestino": nil,
+					"movimientos":            []obj{inv.movimiento(2, obj{"establecimiento": dato("Establecimiento", obj{"id": est})})},
+				}),
+			}}),
+		}},
+		"Inventario_Kardex": {obj{"establecimientoId": est, "productoId": prod.ID, "tipo": []string{"INGRESO_LIBRE"}, "desde": hoy, "hasta": hoy}, obj{
+			"movimientos": dato("MovimientoPagina", obj{"total": 1, "items": []obj{dato("Movimiento", obj{
+				"id": inv.movimientos[2].ID, "tipo": "INGRESO_LIBRE", "registradoEn": inv.movimientos[2].RegistradoEn,
+				"producto":     dato("Producto", obj{"id": prod.ID, "codigo": marca, "nombre": "Papel " + marca}),
+				"lote":         dato("LoteMovimiento", obj{"id": inv.lote, "codigo": marca}),
+				"cantidadBase": "7", "saldoBase": "7", "costoUnitario": "2",
+				"documento": dato("DocumentoMovimiento", obj{"id": inv.ingreso.ID, "motivoCodigo": "STOCK_INICIAL", "motivo": "e2e", "referencia": nil}),
+			})}}),
+		}},
+		"Inventario_Lotes": {obj{"establecimientoId": est, "productoId": prod.ID, "activo": true}, obj{
+			"lotes": dato("LotePagina", obj{"total": 1, "items": []obj{dato("Lote", obj{
+				"id": inv.lote, "codigo": marca, "producto": dato("Producto", obj{"id": prod.ID, "codigo": marca, "nombre": "Papel " + marca}),
+				"fechaIngreso": hoy, "fechaVencimiento": inv.vence, "situacion": "VIGENTE", "fisicoBase": "5", "reservadoBase": "0",
+				"orden": inv.orden, "activo": true, "version": inv.version,
+			})}}),
+		}},
+		"Inventario_Producto": {obj{"establecimientoId": est, "productoId": prod.ID}, obj{
+			"producto": dato("Producto", obj{"id": prod.ID, "controlaLotes": true,
+				"unidades": []obj{dato("ProductoUnidad", obj{"id": uni, "factor": "1", "esBase": true,
+					"unidadMedida": dato("UnidadMedida", obj{"id": und, "nombre": marca, "abreviatura": "O" + sufijo})})},
+				"existencias": dato("Existencias", obj{"fisicoBase": "5", "disponibleBase": "5"}),
+			}),
+			"activos": dato("LotePagina", obj{"items": []obj{dato("Lote", obj{
+				"id": inv.lote, "codigo": marca, "fechaVencimiento": inv.vence, "situacion": "VIGENTE", "activo": true,
+				"fisicoBase": "5", "reservadoBase": "0",
+			})}}),
+			"inactivos": dato("LotePagina", obj{"items": []obj{}}),
+		}},
+		"Inventario_Transferencias": {obj{"establecimientoId": est, "desde": hoy, "hasta": hoy}, obj{
+			"transferencias": dato("TransferenciaPagina", obj{"total": 1, "items": []obj{dato("Transferencia", obj{
+				"id": inv.traslado.ID, "creadoEn": inv.traslado.CreadoEn, "origen": inv.origen, "destino": inv.destino, "motivo": "e2e", "guia": nil,
+				"movimientos": []obj{inv.movimiento(0, nil), inv.movimiento(1, nil)},
+			})}}),
+		}},
+		// Con el inventario ACTIVO no hay conteo; con él, lo recorre la e2e del SPA.
+		"Inventario_Conteo": {nil, obj{"conteoInicial": nil}},
+		// Suscripción: su caso va aparte, por WebSocket.
+		"Inventario_Stock": {},
 	}
 
 	// sv-edge publica el puerto; sv-internal llega a Keycloak y a los subgrafos.
@@ -256,12 +326,19 @@ func TestE2E_Operaciones(t *testing.T) {
 	}
 	// Las listas sin filtro traen también lo que haya en B.
 	creados := map[string]bool{prod.ID: true, uni: true, cat: true, und: true, mar: true, pre: true, est: true, lista: true,
-		item: true, promo: true, cli: true}
+		item: true, promo: true, cli: true, inv.lote: true, inv.ingreso.ID: true, inv.traslado.ID: true}
+	for _, m := range inv.movimientos {
+		creados[m.ID] = true
+	}
 	for op, hash := range lock.Actual.Operaciones {
 		t.Run(op, func(t *testing.T) {
 			c, ok := casos[op]
 			if !ok {
 				t.Fatal("falta su caso de contrato")
+			}
+			if op == "Inventario_Stock" {
+				probarStock(t, b, hash, inv)
+				return
 			}
 			e, r := porHash(t, hash, c.vars)
 			var g struct{ Data, Errors any }
@@ -281,6 +358,12 @@ func TestE2E_Operaciones(t *testing.T) {
 		if lock.Actual.Operaciones[op] == "" {
 			t.Errorf("%s: hay caso, pero no está en operaciones.lock", op)
 		}
+	}
+
+	// Con Inventario apagado, el Catálogo no pide el stock (R640).
+	if e, r := porHash(t, lock.Actual.Operaciones["Catalogo_Listado"], obj{"buscar": marca}); e != http.StatusOK ||
+		strings.Contains(string(r), "errors") || strings.Contains(string(r), "existencias") {
+		t.Errorf("Catálogo sin stock = %d %s", e, r)
 	}
 
 	// Solo pasa lo del manifiesto.

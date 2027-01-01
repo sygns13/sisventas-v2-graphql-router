@@ -15,6 +15,7 @@ import (
 	"github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/parser"
+	"github.com/vektah/gqlparser/v2/validator/rules"
 )
 
 const carpetaOps = "../../ops"
@@ -86,7 +87,7 @@ func TestOperaciones(t *testing.T) {
 	_, todas := candado(t)
 	sim := nuevoSimulado(t)
 	overrides := "version: \"1\"\noverrides:\n  subgraphs:\n"
-	for _, s := range []string{"organizacion", "catalogo", "clientes", "precios"} {
+	for _, s := range []string{"organizacion", "catalogo", "clientes", "precios", "inventario"} {
 		srv := httptest.NewServer(sim.de(s))
 		defer srv.Close()
 		overrides += fmt.Sprintf("    %s: { routing_url: %q }\n", s, srv.URL+"/graphql")
@@ -104,6 +105,13 @@ func TestOperaciones(t *testing.T) {
 			q, err := parser.ParseQuery(&ast.Source{Input: doc})
 			if err != nil {
 				t.Fatal(err)
+			}
+			if q.Operations[0].Operation == ast.Subscription {
+				// Necesita NATS: la recorre TestE2E_Operaciones. Aquí, que sea válida.
+				if _, errs := gqlparser.LoadQueryWithRules(sim.esquema, doc, rules.NewDefaultRules()); len(errs) > 0 {
+					t.Error(errs)
+				}
+				return
 			}
 			cuerpo, _ := json.Marshal(map[string]any{
 				"variables":  sim.variables(q.Operations[0]),
@@ -191,7 +199,8 @@ func (s *simulado) de(nombre string) http.HandlerFunc {
 		defer s.mu.Unlock()
 		s.peticiones[nombre]++
 		data := map[string]any{}
-		for _, sel := range q.Operations[0].SelectionSet {
+		// Cosmo junta las selecciones repetidas en fragmentos con nombre.
+		for _, sel := range expandir(q.Operations[0].SelectionSet, q.Fragments) {
 			campo, ok := sel.(*ast.Field)
 			if !ok {
 				http.Error(w, "fragmento en la raíz: "+p.Query, http.StatusBadRequest)
@@ -216,6 +225,25 @@ func (s *simulado) de(nombre string) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
 	}
+}
+
+// expandir cambia cada `...F` por su fragmento en línea.
+func expandir(sel ast.SelectionSet, fragmentos ast.FragmentDefinitionList) ast.SelectionSet {
+	out := make(ast.SelectionSet, len(sel))
+	for i, x := range sel {
+		switch x := x.(type) {
+		case *ast.Field:
+			x.SelectionSet = expandir(x.SelectionSet, fragmentos)
+			out[i] = x
+		case *ast.InlineFragment:
+			x.SelectionSet = expandir(x.SelectionSet, fragmentos)
+			out[i] = x
+		case *ast.FragmentSpread:
+			f := fragmentos.ForName(x.Name)
+			out[i] = &ast.InlineFragment{TypeCondition: f.TypeCondition, SelectionSet: expandir(f.SelectionSet, fragmentos)}
+		}
+	}
+	return out
 }
 
 func (s *simulado) objeto(tipo *ast.Definition, sel ast.SelectionSet) map[string]any {

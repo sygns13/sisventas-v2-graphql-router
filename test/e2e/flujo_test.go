@@ -44,6 +44,8 @@ func limpiar(t *testing.T) {
 			"DELETE FROM promocion_establecimientos WHERE promocion_id IN " + promo,
 			"DELETE FROM promociones WHERE tenant_id = $2 AND starts_with(nombre, $1)",
 		},
+		// La réplica no se entera: aquí los establecimientos se borran sin pasar por la API.
+		"inventario":   {"DELETE FROM r_establecimientos WHERE tenant_id = $2 AND starts_with(codigo, $1)"},
 		"clientes":     {"DELETE FROM clientes WHERE tenant_id = $2 AND starts_with(nombre, $1)"},
 		"organizacion": {"DELETE FROM establecimientos WHERE tenant_id = $2 AND starts_with(codigo, $1)"},
 		"catalogo": {
