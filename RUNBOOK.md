@@ -75,12 +75,14 @@ decir cuál conservar: `DESPLEGADO=<commit del SPA desplegado>`.
 
 ## 4. Volver a una versión anterior
 
-**Lo más rápido es la imagen anterior:** trae su supergrafo, sus operaciones y su configuración, ya probados juntos. Cada `master` en
-verde publica `ghcr.io/sygns13/sisventas-v2-graphql-router:<SHA del commit>`.
+**Lo más rápido es la imagen anterior:** trae su supergrafo, sus operaciones y su configuración. Cada `master` publica
+`ghcr.io/sygns13/sisventas-v2-graphql-router:<SHA del commit>` **antes de que corra la e2e**: que la imagen exista no dice que la e2e
+pasó. Elegir un commit con la CI completa en `success`.
 
 ```powershell
-docker manifest inspect ghcr.io/sygns13/sisventas-v2-graphql-router:<sha>    # existe
 git log --first-parent --oneline -10 master                                  # candidatos
+gh run list --workflow ci.yml --branch master --event push --commit <sha>    # success = pasó también la e2e
+docker manifest inspect ghcr.io/sygns13/sisventas-v2-graphql-router:<sha>    # la imagen existe (SHA de 40 caracteres)
 ```
 
 - **Producción:** poner ese tag en el compose y recrear solo el router (el compose de producción llega con `01-plataforma` T10).
