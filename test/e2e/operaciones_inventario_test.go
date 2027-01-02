@@ -47,7 +47,7 @@ func moverInventario(t *testing.T, b sesion, est, prod, uni, marca string) inven
 		"nombre": "Almacén " + marca, "codigo": marca + "B", "codigoSunat": strconv.Itoa(1000 + rand.IntN(9000)), //nolint:gosec // G404: dato de prueba
 		"esPuntoVenta": false, "esAlmacen": true, "direccion": "Jr. E2E 3", "ubigeo": "150101",
 	})
-	encenderInventario(t)
+	encenderInventario(t, b)
 	esperar(t, "el producto y los dos almacenes en las réplicas de inventario", 20*time.Second, func() bool {
 		return existe(t, "inventario", `SELECT EXISTS (SELECT 1 FROM r_productos WHERE id = $1)
 			AND (SELECT count(*) FROM r_establecimientos WHERE id IN ($2, $3)) = 2`, prod, est, otro)

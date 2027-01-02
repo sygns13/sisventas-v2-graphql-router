@@ -71,7 +71,7 @@ func TestE2E_BusquedaNuevaVenta(t *testing.T) {
 	b.tok = idp.Token(t, kc.AdminB)
 	prepararB(t, b, time.Now().In(time.FixedZone("America/Lima", -5*60*60)).Format(time.DateOnly))
 	encenderPromociones(t, b)
-	est := encenderInventario(t)
+	est := encenderInventario(t, b)
 	cargarSinteticos(t, est)
 
 	// Una palabra da 500 productos; con la calidad, 71 o 72. Con y sin tilde.
