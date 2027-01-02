@@ -4,6 +4,7 @@ package e2e_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -64,7 +65,7 @@ func TestE2E_StockActualizado(t *testing.T) {
 	b.api(t, http.MethodPut, "/precios/listas/"+lista+"/items", obj{
 		"items": []obj{{"productoId": prod.ID, "productoUnidadId": prod.Unidades[0].ID, "valor": "10"}},
 	}, http.StatusOK, nil)
-	est := encenderInventario(t)
+	est := encenderInventario(t, b)
 
 	const aviso = `subscription Inventario_Stock($e: ID!) { stockActualizado(establecimientoId: $e) { establecimiento { id } } }`
 	suyo, ajeno := suscribir(t, ws, aviso, obj{"e": est}), suscribir(t, a, aviso, obj{"e": est})
@@ -143,10 +144,12 @@ func TestE2E_StockActualizado(t *testing.T) {
 // estInventario: establecimiento de B que solo existe en la réplica de Inventario mientras dura la prueba.
 const estInventario = "01938f00-0000-7000-8000-0000000e2e07"
 
-// encenderInventario deja ACTIVO el inventario de B, con un establecimiento, y al terminar deja todo como estaba. En un stack
-// limpio (la CI), B solo existe en el IdP: Inventario no tiene su estado ni establecimientos.
-func encenderInventario(t *testing.T) string {
+// encenderInventario deja ACTIVO el inventario de B, con un establecimiento y con todos asignados al admin, y al terminar deja
+// todo como estaba. En un stack limpio (la CI), B y sus usuarios solo existen en el IdP: Inventario no tiene su estado, sus
+// establecimientos ni sus usuarios, y sin ellos rechaza al admin (07-inventario H-INV-11).
+func encenderInventario(t *testing.T, admin sesion) string {
 	t.Helper()
+	asignarTodos(t, admin)
 	var on bool
 	var estado string
 	enB(t, "inventario", "owner", func(ctx context.Context, tx pgx.Tx) error {
@@ -176,4 +179,41 @@ func encenderInventario(t *testing.T) string {
 		})
 	})
 	return estInventario
+}
+
+// asignarTodos da al usuario todos los establecimientos en la réplica de Inventario, si no lo tiene ya, y lo quita al terminar.
+func asignarTodos(t *testing.T, u sesion) {
+	t.Helper()
+	var claims struct{ Sub string }
+	partes := strings.Split(u.tok, ".")
+	if len(partes) != 3 {
+		t.Fatal("el token no es un JWT")
+	}
+	b, err := base64.RawURLEncoding.DecodeString(partes[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &claims); err != nil || claims.Sub == "" {
+		t.Fatalf("token sin sub: %v", err)
+	}
+	// Un inventario anterior a 07-inventario T11 no tiene la tabla ni comprueba los establecimientos.
+	if !existe(t, "inventario", "SELECT to_regclass('r_usuarios') IS NOT NULL") {
+		return
+	}
+	var nuevo bool
+	enB(t, "inventario", "owner", func(ctx context.Context, tx pgx.Tx) error {
+		r, err := tx.Exec(ctx, `INSERT INTO r_usuarios (tenant_id, usuario_id, todos_establecimientos, activo, version)
+			VALUES ($1, $2, true, true, 1) ON CONFLICT DO NOTHING`, kc.TenantB, claims.Sub)
+		nuevo = r.RowsAffected() == 1
+		return err
+	})
+	t.Cleanup(func() {
+		if !nuevo {
+			return
+		}
+		enB(t, "inventario", "owner", func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, "DELETE FROM r_usuarios WHERE tenant_id = $1 AND usuario_id = $2", kc.TenantB, claims.Sub)
+			return err
+		})
+	})
 }
